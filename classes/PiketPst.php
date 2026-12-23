@@ -13,12 +13,42 @@ class PiketPst {
 
     public const PERAN_SK = [
         'Penanggung Jawab',
+        'Supervisi PST',
         'Ketua Tim PST',
         'Koordinator',
         'Anggota Tim Inti',
         'Anggota / Petugas Piket',
         'Dikecualikan',
     ];
+
+    /**
+     * Pemetaan sub-role 10 Anggota Tim Inti (5 fungsi x Utama/Pendukung)
+     * sesuai docs/REKOMENDASI_SUBROLE_PST_2027.md.
+     */
+    public const SPESIALISASI_FUNGSI = [
+        'Front Office' => [
+            'utama' => 'Arumita Hertriesa, A.Md.',
+            'pendukung' => 'Sakura Ayu Oktaviasari, S.Si.',
+        ],
+        'Daring' => [
+            'utama' => 'Wahyu Wijayanti, A.Md.',
+            'pendukung' => 'Qudrat Jufrian Bharata, S.T.',
+        ],
+        'Data, Publikasi & Konsultasi' => [
+            'utama' => 'Dian Anggraeni Rahayuningtyas, S.ST.',
+            'pendukung' => 'Silvie Kristya Ardearista, S.Tr.Stat.',
+        ],
+        'Perpustakaan Digital, Romantik, SKM & ZI-WBK' => [
+            'utama' => 'Husnul Chotimah, M.Stat.',
+            'pendukung' => 'Nindy Alfioreta, A.Md.',
+        ],
+        'Humas-PPID' => [
+            'utama' => 'Puji Hidayatus Sholikhah, S.Stat.',
+            'pendukung' => 'Siti Azizah, S.Si.',
+        ],
+    ];
+
+    private string $liburTable = 'hari_libur';
 
     public const STATUS_JADWAL = ['terjadwal', 'selesai', 'libur'];
 
@@ -68,6 +98,7 @@ class PiketPst {
             'no_pool' => isset($data['no_pool']) && $data['no_pool'] !== '' ? (int) $data['no_pool'] : null,
             'status_aktif' => array_key_exists('status_aktif', $data) ? (int) (bool) $data['status_aktif'] : 1,
             'catatan' => $this->nullableString($data['catatan'] ?? null),
+            'spesialisasi_fungsional' => $this->nullableString($data['spesialisasi_fungsional'] ?? null),
             'created_at' => $this->now(),
             'updated_at' => $this->now(),
         ]);
@@ -116,6 +147,10 @@ class PiketPst {
 
         if (array_key_exists('catatan', $data)) {
             $fields['catatan'] = $this->nullableString($data['catatan']);
+        }
+
+        if (array_key_exists('spesialisasi_fungsional', $data)) {
+            $fields['spesialisasi_fungsional'] = $this->nullableString($data['spesialisasi_fungsional']);
         }
 
         if ($fields === []) {
@@ -422,9 +457,13 @@ class PiketPst {
         $hari = self::HARI[$nomorHari] ?? '';
         $akhirPekan = in_array($nomorHari, [6, 7], true);
 
-        $status = $jadwal['status'] ?? ($akhirPekan ? 'libur' : 'belum_dijadwalkan');
+        $libur = $this->getHariLibur($tanggal);
+        $status = $jadwal['status'] ?? ($akhirPekan || $libur !== null ? 'libur' : 'belum_dijadwalkan');
 
-        if ($jadwal === null) {
+        if ($jadwal === null && $libur !== null) {
+            $pesan = 'Layanan PST libur pada tanggal ini'
+                . (!empty($libur['keterangan']) ? ': ' . $libur['keterangan'] : '.');
+        } elseif ($jadwal === null) {
             $pesan = $akhirPekan
                 ? 'Hari ini akhir pekan, layanan PST tidak buka. Silakan kembali pada hari kerja.'
                 : 'Jadwal petugas piket hari ini belum diatur.';
@@ -455,6 +494,7 @@ class PiketPst {
             ] : null,
             'status' => $status,
             'pesan' => $pesan,
+            'libur' => $libur,
         ];
     }
 
@@ -546,8 +586,8 @@ class PiketPst {
     // ------------------------------------------------------------------
 
     /**
-     * Seed awal pool pegawai PST (36 petugas aktif + non-pool) dari SK Tim PST 2027.
-     * Idempotent: baris dengan nama yang sama dilewati.
+     * Seed awal pool pegawai PST (42 pegawai: 34 pool aktif + non-pool) dari SK Tim PST 2027 Final.
+     * Idempotent: baris dengan nama yang sama dilewati (tidak memperbarui).
      * @return int jumlah pegawai baru yang ditambahkan
      */
     public function seedPegawaiAwal(): int {
@@ -567,6 +607,117 @@ class PiketPst {
         }
 
         return $ditambahkan;
+    }
+
+    /**
+     * Sinkronkan roster pegawai PST 2027 Final ke database (upsert berdasarkan nama).
+     * Memperbarui jabatan/peran_sk/no_pool/status_aktif/catatan baris yang sudah ada,
+     * sehingga perubahan SK (mis. Koordinator & Ketua menjadi supervisi non-pool)
+     * benar-benar diterapkan pada database lama. Idempotent.
+     *
+     * @return array{inserted:int, updated:int}
+     */
+    public function sinkronkanRosterAwal(): array {
+        $inserted = 0;
+        $updated = 0;
+
+        foreach ($this->rosterAwal() as $pegawai) {
+            $exists = $this->db->fetch(
+                "SELECT id FROM {$this->pegawaiTable} WHERE nama = :nama",
+                ['nama' => $pegawai['nama']]
+            );
+
+            if ($exists === null) {
+                $this->createPegawai($pegawai);
+                $inserted++;
+            } else {
+                $this->updatePegawai((int) $exists['id'], $pegawai);
+                $updated++;
+            }
+        }
+
+        // Pemetaan sub-role 10 Anggota Tim Inti (5 fungsi x Utama/Pendukung).
+        $spesialisasi = 0;
+        foreach (self::SPESIALISASI_FUNGSI as $fungsi => $pasangan) {
+            foreach (['utama' => 'Utama', 'pendukung' => 'Pendukung'] as $posisi => $label) {
+                $nama = $pasangan[$posisi] ?? null;
+                if ($nama === null) {
+                    continue;
+                }
+
+                $exists = $this->db->fetch(
+                    "SELECT id FROM {$this->pegawaiTable} WHERE nama = :nama",
+                    ['nama' => $nama]
+                );
+                if ($exists !== null) {
+                    $this->updatePegawai((int) $exists['id'], [
+                        'spesialisasi_fungsional' => $fungsi . ' - ' . $label,
+                    ]);
+                    $spesialisasi++;
+                }
+            }
+        }
+
+        return ['inserted' => $inserted, 'updated' => $updated, 'spesialisasi' => $spesialisasi];
+    }
+
+    /**
+     * Daftar opsi sub-role untuk form admin: "Front Office - Utama", dst.
+     */
+    public function getSpesialisasiOptions(): array {
+        $options = [];
+        foreach (self::SPESIALISASI_FUNGSI as $fungsi => $pasangan) {
+            foreach (['utama' => 'Utama', 'pendukung' => 'Pendukung'] as $posisi => $label) {
+                if (!empty($pasangan[$posisi])) {
+                    $options[] = $fungsi . ' - ' . $label;
+                }
+            }
+        }
+
+        return $options;
+    }
+
+    // ------------------------------------------------------------------
+    // Hari libur (di luar akhir pekan; mis. Tahun Baru 1 Januari 2027
+    // yang tidak ada penugasan dalam Matriks Piket 2027 Final)
+    // ------------------------------------------------------------------
+
+    public function getHariLibur(string $tanggal): ?array {
+        $tanggal = $this->normalizeTanggal($tanggal);
+
+        try {
+            return $this->db->fetch(
+                "SELECT * FROM {$this->liburTable} WHERE tanggal = :tanggal",
+                ['tanggal' => $tanggal]
+            );
+        } catch (PDOException $e) {
+            // Tabel belum dibuat pada database lama (sebelum migrasi hari_libur).
+            return null;
+        }
+    }
+
+    public function tambahHariLibur(string $tanggal, string $keterangan): bool {
+        $tanggal = $this->normalizeTanggal($tanggal);
+        $keterangan = trim($keterangan);
+        if ($keterangan === '') {
+            throw new InvalidArgumentException('Keterangan hari libur wajib diisi.');
+        }
+
+        if ($this->getHariLibur($tanggal) !== null) {
+            return $this->db->update(
+                $this->liburTable,
+                ['keterangan' => $keterangan],
+                'tanggal = :tanggal',
+                ['tanggal' => $tanggal]
+            ) >= 0;
+        }
+
+        $this->db->insert($this->liburTable, [
+            'tanggal' => $tanggal,
+            'keterangan' => $keterangan,
+        ]);
+
+        return true;
     }
 
     public function getStats(?string $bulan = null): array {
@@ -603,47 +754,47 @@ class PiketPst {
     private function rosterAwal(): array {
         return [
             ['nama' => 'Peni Dwi Wahyu Winarsi, S.Stat.', 'jabatan' => 'Kepala BPS', 'peran_sk' => 'Penanggung Jawab', 'no_pool' => null, 'status_aktif' => 1, 'catatan' => 'Kepala BPS; penanggung jawab, tidak piket'],
-            ['nama' => 'Muhamad Suharsa, S.ST., M.Si.', 'jabatan' => 'Statistisi Ahli Madya', 'peran_sk' => 'Dikecualikan', 'no_pool' => null, 'status_aktif' => 1, 'catatan' => 'Di luar pool piket'],
-            ['nama' => 'Nanang Pamungkas, A.Md., S.M.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Koordinator', 'no_pool' => 1, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Arumita Hertriesa, A.Md.', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 2, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Wahyu Wijayanti, A.Md.', 'jabatan' => 'Pranata Komputer Mahir', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 3, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Qudrat Jufrian Bharata, S.T.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 4, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Silvie Kristya Ardearista, S.Tr.Stat.', 'jabatan' => 'Staf BPS', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 5, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Lailul Gufron', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 6, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Muhamad Suharsa, S.ST., M.Si.', 'jabatan' => 'Statistisi Ahli Madya', 'peran_sk' => 'Supervisi PST', 'no_pool' => null, 'status_aktif' => 1, 'catatan' => 'Supervisi PST; tidak dijadwalkan piket meja'],
+            ['nama' => 'Nanang Pamungkas, A.Md., S.M.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Koordinator', 'no_pool' => null, 'status_aktif' => 1, 'catatan' => 'Koordinator / Supervisi PST; tidak dijadwalkan piket meja (SK 2027)'],
+            ['nama' => 'Arumita Hertriesa, A.Md.', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 1, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Wahyu Wijayanti, A.Md.', 'jabatan' => 'Pranata Komputer Mahir', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 2, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Qudrat Jufrian Bharata, S.T.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 3, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Silvie Kristya Ardearista, S.Tr.Stat.', 'jabatan' => 'Staf BPS', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 4, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Lailul Gufron', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 5, 'status_aktif' => 1, 'catatan' => null],
             ['nama' => 'Didik Abidin, S.ST.', 'jabatan' => 'Kepala Subbagian Umum', 'peran_sk' => 'Dikecualikan', 'no_pool' => null, 'status_aktif' => 1, 'catatan' => 'Kasubbag Umum; tidak dijadwalkan piket'],
-            ['nama' => 'Diyan Kasihati, A.P., S.E.', 'jabatan' => 'Statistisi Ahli Pertama Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 7, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Eko Sunantiyo Ady', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 8, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Maisara', 'jabatan' => 'Bendahara Subbagian Umum', 'peran_sk' => 'Dikecualikan', 'no_pool' => null, 'status_aktif' => 1, 'catatan' => 'Bendahara; tidak dijadwalkan piket'],
-            ['nama' => 'Muhammad Khoirul Mukminiin, S.Ag.', 'jabatan' => 'Statistisi Penyelia', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 9, 'status_aktif' => 0, 'catatan' => 'Dikecualikan sementara - sakit'],
-            ['nama' => 'Puji Hidayatus Sholikhah, S.Stat.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 10, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Nindy Alfioreta, A.Md.', 'jabatan' => 'Pranata Keuangan APBN Terampil', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 11, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Mohammad Holil', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 12, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Maulana Firmansyah Hadi Prayogi', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 13, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Moh Yusup', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 14, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Wahyu Adi Setiawan', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 15, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Dian Anggraeni Rahayuningtyas, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 16, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Sakura Ayu Oktaviasari, S.Si.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 17, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Dewi Sunyi Apriani, A.Md., S.M.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 18, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Hery Yahman', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 19, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Hajar Lutfi Rachman', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 20, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Agus Salim, S.Si.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 21, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Ahmad Iswardi, S.E.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 22, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Agus Bedjo, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 23, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Husnul Chotimah, M.Stat.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 24, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Angga Wahyu Firdaus Kusuma Wardana, S.M.', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 25, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Meri Vita Zulfa Faizatin, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 26, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Ike Noor Hayati, S.P.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 27, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Siti Azizah, S.Si.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 28, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Dian Dwi Susanti, A.P.', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 29, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Dwi Suryaning Asih, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Ketua Tim PST', 'no_pool' => 30, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Diyan Kasihati, A.P., S.E.', 'jabatan' => 'Statistisi Ahli Pertama Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 6, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Eko Sunantiyo Ady', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 7, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Maisara', 'jabatan' => 'Bendahara Subbagian Umum', 'peran_sk' => 'Dikecualikan', 'no_pool' => null, 'status_aktif' => 1, 'catatan' => 'Bendahara Subbagian Umum; tidak dijadwalkan piket'],
+            ['nama' => 'Muhammad Khoirul Mukminiin, S.Ag.', 'jabatan' => 'Statistisi Penyelia', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 8, 'status_aktif' => 0, 'catatan' => 'Dikecualikan sementara - sakit'],
+            ['nama' => 'Puji Hidayatus Sholikhah, S.Stat.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 9, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Nindy Alfioreta, A.Md.', 'jabatan' => 'Pranata Keuangan APBN Terampil', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 10, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Mohammad Holil', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 11, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Maulana Firmansyah Hadi Prayogi', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 12, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Moh Yusup', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 13, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Wahyu Adi Setiawan', 'jabatan' => 'Staf Subbagian Umum', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 14, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Dian Anggraeni Rahayuningtyas, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 15, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Sakura Ayu Oktaviasari, S.Si.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 16, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Dewi Sunyi Apriani, A.Md., S.M.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 17, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Hery Yahman', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 18, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Hajar Lutfi Rachman', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 19, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Agus Salim, S.Si.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 20, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Ahmad Iswardi, S.E.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 21, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Agus Bedjo, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 22, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Husnul Chotimah, M.Stat.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 23, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Angga Wahyu Firdaus Kusuma Wardana, S.M.', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 24, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Meri Vita Zulfa Faizatin, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 25, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Ike Noor Hayati, S.P.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 26, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Siti Azizah, S.Si.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Anggota Tim Inti', 'no_pool' => 27, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Dian Dwi Susanti, A.P.', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 28, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Dwi Suryaning Asih, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Ketua Tim PST', 'no_pool' => null, 'status_aktif' => 1, 'catatan' => 'Ketua Tim PST / Supervisi PST; tidak dijadwalkan piket meja (SK 2027)'],
             ['nama' => 'Ratna Achdiati Permatasari, S.Si.', 'jabatan' => 'Statistisi Ahli Pertama', 'peran_sk' => 'Dikecualikan', 'no_pool' => null, 'status_aktif' => 1, 'catatan' => 'Di luar pool piket'],
-            ['nama' => 'Mochammad Eman Rochman, S.Pd.', 'jabatan' => 'Staf BPS', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 31, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Rizqi Elviah, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 32, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Junaidi Ari Siswanto, S.M.', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 33, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Nurhidayat, A.Md.', 'jabatan' => 'Statistisi Penyelia', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 34, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Ratna Wijayanti, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 35, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Mohamad Aripin, S.E.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 36, 'status_aktif' => 1, 'catatan' => null],
-            ['nama' => 'Eka Wijaya, S.E.', 'jabatan' => 'Staf BPS', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 37, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Mochammad Eman Rochman, S.Pd.', 'jabatan' => 'Staf BPS', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 29, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Rizqi Elviah, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 30, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Junaidi Ari Siswanto, S.M.', 'jabatan' => 'Statistisi Mahir', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 31, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Nurhidayat, A.Md.', 'jabatan' => 'Statistisi Penyelia', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 32, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Ratna Wijayanti, S.ST.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 33, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Mohamad Aripin, S.E.', 'jabatan' => 'Statistisi Ahli Muda', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 34, 'status_aktif' => 1, 'catatan' => null],
+            ['nama' => 'Eka Wijaya, S.E.', 'jabatan' => 'Staf BPS', 'peran_sk' => 'Anggota / Petugas Piket', 'no_pool' => 35, 'status_aktif' => 1, 'catatan' => null],
         ];
     }
 
@@ -681,6 +832,10 @@ class PiketPst {
 
         if ((int) $pegawai['status_aktif'] !== 1) {
             throw new InvalidArgumentException("Pegawai {$label} sedang tidak aktif.");
+        }
+
+        if (empty($pegawai['no_pool'])) {
+            throw new InvalidArgumentException("Pegawai {$label} bukan pool piket (supervisi/non-pool tidak dijadwalkan).");
         }
     }
 }

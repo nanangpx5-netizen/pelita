@@ -27,15 +27,34 @@ Migrasi: `sql/2026-12-23_add_pst_piket_permohonan.sql` (MySQL) dan `sql/sqlite_s
 | `nama` | VARCHAR(150) NOT NULL | Nama pegawai |
 | `nip` | VARCHAR(30) NULL | Opsional |
 | `jabatan` | VARCHAR(100) NULL | Jabatan |
-| `peran_sk` | VARCHAR(50) | `Penanggung Jawab`, `Ketua Tim PST`, `Koordinator`, `Anggota Tim Inti`, `Anggota / Petugas Piket`, `Dikecualikan` |
-| `no_pool` | INT NULL | Nomor pool piket (1-37) |
+| `peran_sk` | VARCHAR(50) | `Penanggung Jawab`, `Supervisi PST`, `Ketua Tim PST`, `Koordinator`, `Anggota Tim Inti`, `Anggota / Petugas Piket`, `Dikecualikan` |
+| `no_pool` | INT NULL | Nomor pool piket (1-35; aktif 34 — no. 8 dikecualikan sementara) |
 | `status_aktif` | TINYINT(1) | 1 aktif, 0 nonaktif (sakit/cuti) |
 | `catatan` | VARCHAR(255) NULL | Keterangan |
+| `spesialisasi_fungsional` | VARCHAR(100) NULL | Sub-role Tim Inti, mis. `Front Office - Utama` |
 | `created_at`, `updated_at` | DATETIME | Timestamp |
 
 ### `piket_jadwal`
 
-Satu baris per tanggal (UNIQUE `tanggal`), berisi `p1_pegawai_id` (Petugas Utama) dan `p2_pegawai_id` (Backup/Online), `status` (`terjadwal`, `selesai`, `libur`), serta `catatan` (mis. tukar piket).
+Satu baris per tanggal (UNIQUE `tanggal`), berisi `p1_pegawai_id` (Petugas Utama) dan `p2_pegawai_id` (Backup/Online), `status` (`terjadwal`, `selesai`, `libur`), serta `catatan` (mis. tukar piket). Hanya pegawai pool aktif (`no_pool` terisi) yang boleh dijadwalkan; supervisi (Penanggung Jawab, Supervisi, Koordinator, Ketua) tidak.
+
+### `hari_libur`
+
+Hari kerja tanpa penugasan (mis. 1 Januari 2027). Migrasi: `sql/2026-12-23_add_hari_libur_pst.sql` (MySQL) dan `sql/sqlite_schema.sql` (SQLite). `PiketPst::tambahHariLibur()` / `getHariLibur()`; `getPiketHariIni()` mengembalikan status `libur` beserta keterangannya.
+
+### Sub-Role Tim Inti
+
+Kolom `spesialisasi_fungsional` diisi melalui `PiketPst::sinkronkanRosterAwal()` atau `scripts/update_roster_pst_2027.php`. Pemetaan mengikuti `docs/REKOMENDASI_SUBROLE_PST_2027.md` (usulan yang perlu validasi Ketua/Koordinator).
+
+| Fungsi | Utama | Pendukung |
+| :--- | :--- | :--- |
+| Front Office | Arumita Hertriesa, A.Md. | Sakura Ayu Oktaviasari, S.Si. |
+| Daring | Wahyu Wijayanti, A.Md. | Qudrat Jufrian Bharata, S.T. |
+| Data, Publikasi & Konsultasi | Dian Anggraeni Rahayuningtyas, S.ST. | Silvie Kristya Ardearista, S.Tr.Stat. |
+| Perpustakaan Digital, Romantik, SKM & ZI-WBK | Husnul Chotimah, M.Stat. | Nindy Alfioreta, A.Md. |
+| Humas-PPID | Puji Hidayatus Sholikhah, S.Stat. | Siti Azizah, S.Si. |
+
+Saran PIC otomatis pada `PermohonanLayanan` memakai pemetaan berikut: Tatap Muka → Front Office; Halo PST/PST RI/WhatsApp/Email → Daring; Surat OPD → Data, Publikasi & Konsultasi; Humas-PPID → Humas-PPID; jenis Rekomendasi → Perpustakaan Digital/Romantik/SKM.
 
 ### `permohonan_layanan`
 
@@ -74,7 +93,10 @@ Migrasi: `sql/2026-12-23_add_pst_p2_verifikasi_mph.sql` (MySQL) dan padanan SQLi
 - `getPiketHariIni(?string $tanggal = null)` - mengembalikan P1/P2, status, dan pesan ramah untuk hari libur/belum dijadwalkan.
 - `tukarPetugas()` dan `gantiPetugas()` untuk tukar/ganti petugas piket.
 - `simpanJadwal()` - upsert per tanggal.
-- `seedPegawaiAwal()` - seed 42 pegawai (36 petugas aktif + non-pool) sesuai SK Tim PST 2027; idempotent.
+- `seedPegawaiAwal()` - seed 42 pegawai (34 pool aktif + non-pool) sesuai SK Tim PST 2027 Final; idempotent (insert-only).
+- `sinkronkanRosterAwal()` - upsert roster 2027 Final berdasarkan nama (memperbarui baris lama; dipakai `scripts/update_roster_pst_2027.php`).
+- `tambahHariLibur()` / `getHariLibur()` - kelola tabel `hari_libur`.
+- `getSpesialisasiOptions()` - daftar sub-role Tim Inti untuk form admin.
 - `importJadwal(array $rows)` - import massal jadwal (tanggal, P1/P2 berupa id atau nama).
 - `getStats()` - ringkasan pegawai, pool, dan jadwal.
 
@@ -86,6 +108,7 @@ Migrasi: `sql/2026-12-23_add_pst_p2_verifikasi_mph.sql` (MySQL) dan padanan SQLi
 - `getFiltered()` / `getTotalFiltered()` dengan filter kanal, status, tim teknis, PIC, jenis, rentang tanggal, dan kata kunci.
 - `getSlaInfo()` - indikator `aman`, `mendekati`, `lewat`, `selesai`, `selesai_lewat`, `tanpa_sla`.
 - `getStats()` - total, status, lewat SLA, tiket hari ini, SKM, dan rekap per kanal.
+- `tentukanFungsiPic()` / `sarankanPic()` / `getPetaSaranPic()` - saran PIC otomatis (utama + pendukung) berdasarkan kanal dan jenis layanan.
 
 ### Paket P2
 
@@ -153,12 +176,16 @@ Menu **Jadwal Piket**, **Log Permohonan**, **Catatan Konsultasi**, **Surat Permi
 
 ```powershell
 cd C:\laragon\www\pelita
+php scripts/backup_db.php
 php scripts/migrate_pst.php
+php scripts/update_roster_pst_2027.php
+php scripts/import_jadwal_piket_2027.php --dry-run
 php scripts/import_jadwal_piket_2027.php
 ```
 
-- `scripts/migrate_pst.php` menjalankan migrasi P0 + P1 + P2 untuk MySQL (`sql/2026-12-23_*.sql`) atau `sql/sqlite_schema.sql` untuk SQLite (plus pengecekan kolom via `PRAGMA`/`SHOW COLUMNS`), lalu seed roster `PiketPst::seedPegawaiAwal()` (idempotent). Aman dijalankan berulang kali.
-- `scripts/import_jadwal_piket_2027.php` membaca `D:\New PLS\2026\Teknis\PST\Matrik_Piket_PST_2027_Sesuai_SK.xlsx` memakai `ZipArchive` + `SimpleXML` (tanpa dependency), lalu menyimpan 260 hari kerja 2027 (P1/P2) lewat `PiketPst::importJadwal()`. Upsert membuat import aman dijalankan berulang.
+- `scripts/migrate_pst.php` menjalankan migrasi P0 + P1 + P2 untuk MySQL (`sql/2026-12-23_*.sql`, termasuk `add_hari_libur_pst.sql`) atau `sql/sqlite_schema.sql` untuk SQLite (plus pengecekan kolom via `PRAGMA`/`SHOW COLUMNS`), lalu seed roster `PiketPst::seedPegawaiAwal()` (idempotent). Aman dijalankan berulang kali.
+- `scripts/update_roster_pst_2027.php` menyinkronkan roster **2027 Final** (upsert by nama): Koordinator & Ketua Tim menjadi supervisi non-pool, pool dinomori ulang 1–35 (aktif 34), dan 1 Januari 2027 dicatat sebagai hari libur. Wajib dijalankan pada database lama yang rosternya masih versi sebelumnya — `seedPegawaiAwal()` tidak memperbarui baris yang sudah ada.
+- `scripts/import_jadwal_piket_2027.php` membaca `D:\New PLS\2026\Teknis\PST\Matrik_Piket_PST_2027_Final.xlsx` memakai `ZipArchive` + `SimpleXML` (tanpa dependency), lalu menyimpan 260 hari kerja 2027 (P1/P2) lewat `PiketPst::importJadwal()`. Upsert membuat import aman dijalankan berulang. Opsi `--dry-run` menampilkan perbedaan terhadap database tanpa menulis; penugasan akhir pekan ditolak.
 
 ## 6. Pengujian
 

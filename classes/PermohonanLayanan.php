@@ -37,6 +37,14 @@ class PermohonanLayanan {
 
     public const VERIFIKASI = ['Belum', 'Terverifikasi', 'Perlu Revisi'];
 
+    public const FUNGSI_TIM_INTI = [
+        'Front Office',
+        'Daring',
+        'Data, Publikasi & Konsultasi',
+        'Perpustakaan Digital, Romantik, SKM & ZI-WBK',
+        'Humas-PPID',
+    ];
+
     public function __construct() {
         $this->db = Database::getInstance();
     }
@@ -183,6 +191,79 @@ class PermohonanLayanan {
              WHERE p.id = :id",
             ['id' => $id]
         );
+    }
+
+    /**
+     * Tentukan fungsi Tim Inti yang relevan berdasarkan kanal/jenis layanan.
+     */
+    public function tentukanFungsiPic(string $kanal, ?string $jenisLayanan = null): string {
+        $kanal = trim($kanal);
+        $jenis = trim((string) $jenisLayanan);
+
+        if ($kanal === 'Humas-PPID') {
+            return 'Humas-PPID';
+        }
+        if ($kanal === 'Surat OPD') {
+            return 'Data, Publikasi & Konsultasi';
+        }
+        if ($kanal === 'Tatap Muka') {
+            return 'Front Office';
+        }
+        if (in_array($kanal, ['Halo PST', 'PST RI', 'WhatsApp', 'Email'], true)) {
+            return 'Daring';
+        }
+        if ($jenis === 'Rekomendasi') {
+            return 'Perpustakaan Digital, Romantik, SKM & ZI-WBK';
+        }
+        if (in_array($jenis, ['Permintaan Data', 'Publikasi', 'Konsultasi'], true)) {
+            return 'Data, Publikasi & Konsultasi';
+        }
+
+        return 'Front Office';
+    }
+
+    /**
+     * Saran PIC otomatis (utama + pendukung) untuk kanal/jenis layanan.
+     */
+    public function sarankanPic(string $kanal, ?string $jenisLayanan = null): array {
+        $fungsi = $this->tentukanFungsiPic($kanal, $jenisLayanan);
+
+        return array_merge(['fungsi' => $fungsi], $this->getPegawaiFungsi($fungsi));
+    }
+
+    /**
+     * Peta saran PIC seluruh fungsi (untuk panel interaktif di form admin).
+     */
+    public function getPetaSaranPic(): array {
+        $peta = [];
+        foreach (self::FUNGSI_TIM_INTI as $fungsi) {
+            $peta[$fungsi] = $this->getPegawaiFungsi($fungsi);
+        }
+
+        return $peta;
+    }
+
+    private function getPegawaiFungsi(string $fungsi): array {
+        $rows = $this->db->fetchAll(
+            "SELECT id, nama, jabatan, no_pool, spesialisasi_fungsional
+             FROM {$this->pegawaiTable}
+             WHERE status_aktif = 1 AND spesialisasi_fungsional LIKE :fungsi
+             ORDER BY CASE WHEN spesialisasi_fungsional LIKE '% - Utama' THEN 0 ELSE 1 END, nama ASC",
+            ['fungsi' => $fungsi . ' - %']
+        );
+
+        $utama = null;
+        $pendukung = null;
+        foreach ($rows as $row) {
+            if (str_ends_with((string) $row['spesialisasi_fungsional'], ' - Utama') && $utama === null) {
+                $utama = $row;
+            }
+            if (str_ends_with((string) $row['spesialisasi_fungsional'], ' - Pendukung') && $pendukung === null) {
+                $pendukung = $row;
+            }
+        }
+
+        return ['utama' => $utama, 'pendukung' => $pendukung, 'pegawai' => $rows];
     }
 
     /**

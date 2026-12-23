@@ -267,12 +267,59 @@ test_assert(
 
 test_assert(count($piket->cariPegawai("' OR '1'='1")) === 0, 'cariPegawai() is safe against SQL injection');
 
+// Hari libur: tanggal dummy tanpa jadwal harus berstatus libur, bukan belum dijadwalkan.
+$piket->tambahHariLibur('2099-01-01', 'Libur Uji PST');
+$infoLibur = $piket->getPiketHariIni('2099-01-01');
+test_assert(
+    $infoLibur['status'] === 'libur' && str_contains($infoLibur['pesan'], 'Libur Uji PST'),
+    'getPiketHariIni() recognizes hari_libur (libur, bukan belum dijadwalkan)'
+);
+$db->delete('hari_libur', 'tanggal = :t', ['t' => '2099-01-01']);
+
+// Non-pool (supervisi) tidak boleh dijadwalkan sebagai P1/P2.
+$pegNonPool = $piket->createPegawai([
+    'nama' => 'DUMMY_PST_TEST_NONPOOL',
+    'peran_sk' => 'Koordinator',
+    'no_pool' => null,
+    'status_aktif' => 1,
+]);
+try {
+    $piket->createJadwal('2099-01-06', $pegNonPool, $pegA);
+    test_assert(false, 'createJadwal() menolak petugas non-pool (supervisi)');
+} catch (InvalidArgumentException $e) {
+    test_assert(true, 'createJadwal() menolak petugas non-pool (supervisi)');
+}
+$piket->deletePegawai($pegNonPool);
+
 $conn = $db->getConnection();
 $conn->beginTransaction();
 $seedBaru = $piket->seedPegawaiAwal();
 $jumlahSetelahSeed = count($piket->getAllPegawai());
 $seedUlang = $piket->seedPegawaiAwal();
+// Roster Final 2027: Koordinator & Ketua supervisi non-pool, pool aktif 34.
+$findNama = fn(string $nama) => $db->fetch("SELECT * FROM pegawai_pst WHERE nama = :n", ['n' => $nama]);
+$nanang = $findNama('Nanang Pamungkas, A.Md., S.M.');
+$dwi = $findNama('Dwi Suryaning Asih, S.ST.');
+$suharsa = $findNama('Muhamad Suharsa, S.ST., M.Si.');
+$arumita = $findNama('Arumita Hertriesa, A.Md.');
+$khoirul = $findNama('Muhammad Khoirul Mukminiin, S.Ag.');
+$eka = $findNama('Eka Wijaya, S.E.');
 $conn->rollBack();
+test_assert(
+    $nanang !== null && empty($nanang['no_pool']) && $nanang['peran_sk'] === 'Koordinator'
+        && $dwi !== null && empty($dwi['no_pool']) && $dwi['peran_sk'] === 'Ketua Tim PST',
+    'Roster Final: Nanang (Koordinator) & Dwi (Ketua) supervisi non-pool'
+);
+test_assert(
+    $suharsa !== null && $suharsa['peran_sk'] === 'Supervisi PST'
+        && $arumita !== null && (int) $arumita['no_pool'] === 1
+        && $eka !== null && (int) $eka['no_pool'] === 35,
+    'Roster Final: Suharsa Supervisi PST, pool 1-35 (Arumita=1, Eka=35)'
+);
+test_assert(
+    $khoirul !== null && (int) $khoirul['no_pool'] === 8 && (int) $khoirul['status_aktif'] === 0,
+    'Roster Final: Khoirul pool 8 nonaktif sementara'
+);
 test_assert($seedBaru >= 0 && $jumlahSetelahSeed >= 36, 'seedPegawaiAwal() provides roster >= 36 petugas');
 test_assert($seedUlang === 0, 'seedPegawaiAwal() is idempotent');
 
@@ -1342,6 +1389,74 @@ try {
 } finally {
     $conn->rollBack();
 }
+
+echo "\n== Test 16: Sub-role Tim Inti & Saran PIC ==\n";
+$hasilRoster = $piket->sinkronkanRosterAwal();
+test_assert(
+    isset($hasilRoster['spesialisasi']) && $hasilRoster['spesialisasi'] === 10,
+    'sinkronkanRosterAwal() memetakan 10 sub-role Tim Inti'
+);
+test_assert($piket->getStats()['pegawai_pool'] === 34, 'Roster final: 34 pool aktif');
+
+$jumlahSpesialisasi = count($db->fetchAll(
+    "SELECT id FROM pegawai_pst WHERE spesialisasi_fungsional IS NOT NULL AND spesialisasi_fungsional <> ''"
+));
+test_assert($jumlahSpesialisasi === 10, 'spesialisasi_fungsional terisi untuk 10 pegawai');
+
+$arumitaRow = $db->fetch(
+    "SELECT spesialisasi_fungsional FROM pegawai_pst WHERE nama = :n",
+    ['n' => 'Arumita Hertriesa, A.Md.']
+);
+test_assert(
+    $arumitaRow !== null && $arumitaRow['spesialisasi_fungsional'] === 'Front Office - Utama',
+    'spesialisasi_fungsional tersimpan pada pegawai yang tepat'
+);
+
+$saranTatap = $permohonan->sarankanPic('Tatap Muka');
+test_assert(
+    $saranTatap['fungsi'] === 'Front Office'
+        && ($saranTatap['utama']['nama'] ?? null) === 'Arumita Hertriesa, A.Md.'
+        && ($saranTatap['pendukung']['nama'] ?? null) === 'Sakura Ayu Oktaviasari, S.Si.',
+    'sarankanPic() Tatap Muka -> Front Office (utama + pendukung)'
+);
+
+$saranOnline = $permohonan->sarankanPic('Halo PST');
+test_assert(
+    $saranOnline['fungsi'] === 'Daring' && ($saranOnline['utama']['nama'] ?? null) === 'Wahyu Wijayanti, A.Md.',
+    'sarankanPic() Halo PST -> Daring'
+);
+
+$saranHumas = $permohonan->sarankanPic('Humas-PPID');
+test_assert(
+    $saranHumas['fungsi'] === 'Humas-PPID' && ($saranHumas['utama']['nama'] ?? null) === 'Puji Hidayatus Sholikhah, S.Stat.',
+    'sarankanPic() Humas-PPID -> Humas-PPID'
+);
+
+$saranSurat = $permohonan->sarankanPic('Surat OPD');
+test_assert(
+    $saranSurat['fungsi'] === 'Data, Publikasi & Konsultasi' && ($saranSurat['utama']['nama'] ?? null) === 'Dian Anggraeni Rahayuningtyas, S.ST.',
+    'sarankanPic() Surat OPD -> Data, Publikasi & Konsultasi'
+);
+
+$saranRekomendasi = $permohonan->sarankanPic('', 'Rekomendasi');
+test_assert(
+    $saranRekomendasi['fungsi'] === 'Perpustakaan Digital, Romantik, SKM & ZI-WBK',
+    'sarankanPic() jenis Rekomendasi -> Perpustakaan Digital/Romantik/SKM'
+);
+
+$petaSaran = $permohonan->getPetaSaranPic();
+test_assert(
+    count($petaSaran) === 5 && count(array_filter($petaSaran, fn($s) => $s['utama'] !== null)) === 5,
+    'getPetaSaranPic() lengkap untuk 5 fungsi'
+);
+
+$spesId = $piket->createPegawai(['nama' => 'DUMMY_PST_TEST_SPES', 'status_aktif' => 1]);
+$piket->updatePegawai($spesId, ['spesialisasi_fungsional' => 'Daring - Pendukung']);
+test_assert(
+    $piket->getPegawai($spesId)['spesialisasi_fungsional'] === 'Daring - Pendukung',
+    'updatePegawai() menyimpan spesialisasi_fungsional'
+);
+$piket->deletePegawai($spesId);
 
 echo "\n== Summary ==\n";
 echo "Passed: {$results['passed']}\n";

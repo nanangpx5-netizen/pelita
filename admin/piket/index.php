@@ -39,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'no_pool' => $_POST['no_pool'] ?? null,
                     'status_aktif' => $_POST['status_aktif'] ?? 1,
                     'catatan' => $_POST['catatan'] ?? null,
+                    'spesialisasi_fungsional' => $_POST['spesialisasi_fungsional'] ?? null,
                 ]);
                 $_SESSION['flash_success'] = 'Pegawai PST berhasil ditambahkan.';
                 break;
@@ -52,6 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'no_pool' => $_POST['no_pool'] ?? null,
                     'status_aktif' => $_POST['status_aktif'] ?? 0,
                     'catatan' => $_POST['catatan'] ?? null,
+                    'spesialisasi_fungsional' => $_POST['spesialisasi_fungsional'] ?? null,
                 ]);
                 $_SESSION['flash_success'] = 'Data pegawai PST berhasil diperbarui.';
                 break;
@@ -113,6 +115,7 @@ $stats = $piket->getStats($bulan);
 $jadwalBulan = $piket->getJadwalByBulan($tahun, $bulanAngka);
 $pegawaiList = $piket->getAllPegawai();
 $poolPiket = $piket->getPoolPiket();
+$spesialisasiOptions = $piket->getSpesialisasiOptions();
 $piketHariIni = $piket->getPiketHariIni();
 $editPegawai = isset($_GET['edit']) ? $piket->getPegawai((int) $_GET['edit']) : null;
 
@@ -386,6 +389,16 @@ include __DIR__ . '/../includes/header.php';
                         class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-bps-blue">
                 </div>
 
+                <div>
+                    <label class="block text-sm font-semibold text-slate-600 mb-1">Sub-Role Tim Inti</label>
+                    <select name="spesialisasi_fungsional" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-bps-blue">
+                        <option value="">- Bukan sub-role Tim Inti -</option>
+                        <?php foreach ($spesialisasiOptions as $opsi): ?>
+                            <option value="<?= sanitize($opsi) ?>" <?= ($editPegawai['spesialisasi_fungsional'] ?? '') === $opsi ? 'selected' : '' ?>><?= sanitize($opsi) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
                 <button type="submit" class="w-full bg-se-teal text-white py-3 rounded-xl font-semibold hover:bg-teal-700 transition">
                     <i class="fa-solid fa-floppy-disk mr-2"></i> <?= $editPegawai ? 'Perbarui Pegawai' : 'Tambah Pegawai' ?>
                 </button>
@@ -423,6 +436,13 @@ include __DIR__ . '/../includes/header.php';
                                 <td class="px-4 py-3 text-sm">
                                     <div class="font-semibold text-slate-800"><?= sanitize($p['nama']) ?></div>
                                     <div class="text-xs text-slate-500"><?= sanitize($p['jabatan'] ?? '-') ?><?= !empty($p['nip']) ? ' &middot; NIP ' . sanitize($p['nip']) : '' ?></div>
+                                    <?php if (!empty($p['spesialisasi_fungsional'])): ?>
+                                        <div class="mt-1">
+                                            <span class="bg-se-teal/10 text-se-teal px-2 py-0.5 rounded-full text-[10px] font-semibold">
+                                                <i class="fa-solid fa-user-tag mr-1"></i><?= sanitize($p['spesialisasi_fungsional']) ?>
+                                            </span>
+                                        </div>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="px-4 py-3 text-xs">
                                     <span class="bg-bps-blue/10 text-bps-blue px-2 py-1 rounded-full font-semibold"><?= sanitize($p['peran_sk']) ?></span>

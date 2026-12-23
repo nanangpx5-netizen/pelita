@@ -64,7 +64,15 @@ if ($db->isSqlite()) {
     $timestamp = date('Y-m-d_His');
     $backup_file = "$backup_dir/pelita_mysql_{$timestamp}.sql";
 
-    $tables = ['admin', 'buku_tamu', 'kepuasan', 'ref_bulan', 'ref_pendidikan', 'ref_pekerjaan', 'ref_keperluan'];
+    // Backup SEMUA tabel (termasuk modul PST/Humas/PPID/PEKPPP/POTIK),
+    // bukan hanya tabel inti lama.
+    $tables = [];
+    foreach ($db->getConnection()->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN) as $t) {
+        $tables[] = $t;
+    }
+    if ($tables === []) {
+        $tables = ['admin', 'buku_tamu', 'kepuasan', 'ref_bulan', 'ref_pendidikan', 'ref_pekerjaan', 'ref_keperluan'];
+    }
     $output = "-- PELITA MySQL Backup\n-- Date: " . date('Y-m-d H:i:s') . "\n\n";
 
     foreach ($tables as $table) {

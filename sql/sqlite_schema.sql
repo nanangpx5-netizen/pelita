@@ -202,6 +202,7 @@ CREATE TABLE IF NOT EXISTS `pegawai_pst` (
     `no_pool` INTEGER DEFAULT NULL,
     `status_aktif` INTEGER NOT NULL DEFAULT 1,
     `catatan` TEXT DEFAULT NULL,
+    `spesialisasi_fungsional` TEXT DEFAULT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -229,6 +230,16 @@ CREATE TABLE IF NOT EXISTS `piket_jadwal` (
 
 CREATE INDEX IF NOT EXISTS `idx_piket_jadwal_p1` ON `piket_jadwal` (`p1_pegawai_id`);
 CREATE INDEX IF NOT EXISTS `idx_piket_jadwal_p2` ON `piket_jadwal` (`p2_pegawai_id`);
+
+-- Table: hari_libur (hari kerja tanpa penugasan PST, mis. 1 Januari 2027)
+CREATE TABLE IF NOT EXISTS `hari_libur` (
+    `tanggal` TEXT NOT NULL PRIMARY KEY,
+    `keterangan` TEXT NOT NULL,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT OR IGNORE INTO `hari_libur` (`tanggal`, `keterangan`)
+VALUES ('2027-01-01', 'Tahun Baru');
 
 -- Table: permohonan_layanan (multi-kanal, SLA, eskalasi tim teknis, SKM)
 CREATE TABLE IF NOT EXISTS `permohonan_layanan` (

@@ -2,14 +2,17 @@
 /**
  * Import jadwal piket PST tahun 2027 dari matriks Excel SK Tim PST.
  *
- * Sumber default: D:\New PLS\2026\Teknis\PST\Matrik_Piket_PST_2027_Sesuai_SK.xlsx
- * (12 sheet "Piket <Bulan>", tanggal di baris 5 kolom D-AH, pegawai mulai baris 7,
- *  nilai sel P1 = Petugas Utama dan P2 = Backup/Online).
+ * Sumber default: D:\New PLS\2026\Teknis\PST\Matrik_Piket_PST_2027_Final.xlsx
+ * (13 sheet: Rekapitulasi 2027 + 12 sheet "Piket <Bulan>", tanggal di baris 5
+ *  kolom D-AH, pegawai mulai baris 7, nilai sel P1 = Petugas Utama dan
+ *  P2 = Backup/Online). Roster supervisinya sesuai SK Tim PST 2027:
+ *  Koordinator & Ketua Tim tidak terjadwal piket meja (pool aktif 34).
  *
  * Pembacaan .xlsx memakai ZipArchive + SimpleXML bawaan PHP (tanpa dependency).
  * Import bersifat idempotent melalui PiketPst::importJadwal() -> simpanJadwal() (upsert).
  *
- * Usage: php scripts/import_jadwal_piket_2027.php [path-xlsx]
+ * Usage: php scripts/import_jadwal_piket_2027.php [path-xlsx] [--dry-run]
+ *   --dry-run : tampilkan perbedaan dengan jadwal di database, tanpa menulis.
  */
 
 require_once __DIR__ . '/../config/app.php';
@@ -136,7 +139,10 @@ $bulanMap = [
     'September' => 9, 'Oktober' => 10, 'November' => 11, 'Desember' => 12,
 ];
 
-$xlsxPath = $argv[1] ?? 'D:\\New PLS\\2026\\Teknis\\PST\\Matrik_Piket_PST_2027_Sesuai_SK.xlsx';
+$args = array_slice($argv, 1);
+$dryRun = in_array('--dry-run', $args, true);
+$pathArgs = array_values(array_filter($args, fn($a) => $a !== '--dry-run'));
+$xlsxPath = $pathArgs[0] ?? 'D:\\New PLS\\2026\\Teknis\\PST\\Matrik_Piket_PST_2027_Final.xlsx';
 
 if (!is_file($xlsxPath)) {
     fwrite(STDERR, "File Excel tidak ditemukan: {$xlsxPath}\n");
@@ -191,6 +197,12 @@ try {
                 }
 
                 $tanggal = sprintf('%04d-%02d-%02d', PIKET_TAHUN, $bulan, $day);
+
+                if ((int) date('N', strtotime($tanggal)) >= 6) {
+                    $errors[] = "{$tanggal}: penugasan akhir pekan ({$nama} {$nilai}) ditolak";
+                    continue;
+                }
+
                 $posisi = strtolower($nilai);
 
                 if (isset($assignments[$tanggal][$posisi])) {
@@ -227,6 +239,43 @@ try {
         foreach ($errors as $error) {
             echo "  [ERROR] {$error}\n";
         }
+    }
+
+    if ($dryRun) {
+        $dbDry = Database::getInstance();
+        $existing = [];
+        foreach ($dbDry->fetchAll(
+            "SELECT j.tanggal, p1.nama AS p1, p2.nama AS p2
+             FROM piket_jadwal j
+             JOIN pegawai_pst p1 ON j.p1_pegawai_id = p1.id
+             LEFT JOIN pegawai_pst p2 ON j.p2_pegawai_id = p2.id
+             WHERE j.tanggal BETWEEN :awal AND :akhir",
+            ['awal' => PIKET_TAHUN . '-01-01', 'akhir' => PIKET_TAHUN . '-12-31']
+        ) as $r) {
+            $existing[$r['tanggal']] = ['p1' => $r['p1'], 'p2' => $r['p2']];
+        }
+
+        $diffs = [];
+        foreach ($rows as $row) {
+            $old = $existing[$row['tanggal']] ?? null;
+            if ($old === null || $old['p1'] !== $row['p1'] || $old['p2'] !== ($row['p2'] ?? null)) {
+                $diffs[] = $row['tanggal'] . ': DB=' . ($old ? "{$old['p1']} / {$old['p2']}" : '(kosong)')
+                    . ' -> Excel=' . "{$row['p1']} / {$row['p2']}";
+            }
+        }
+
+        echo '[DRY-RUN] ' . count($diffs) . " tanggal berbeda dari database (" . count($existing) . " jadwal tersimpan).\n";
+        foreach (array_slice($diffs, 0, 10) as $diff) {
+            echo "  {$diff}\n";
+        }
+        if (count($diffs) > 10) {
+            echo '  ... dan ' . (count($diffs) - 10) . " tanggal lainnya.\n";
+        }
+        echo $errors === [] && count($rows) === PIKET_HARI_KERJA
+            ? "[DRY-RUN] File valid: " . PIKET_HARI_KERJA . " hari kerja, tanpa error. Tidak ada yang ditulis.\n"
+            : "[DRY-RUN] File BELUM valid (error di atas / jumlah hari bukan " . PIKET_HARI_KERJA . ").\n";
+
+        exit($errors === [] && count($rows) === PIKET_HARI_KERJA ? 0 : 1);
     }
 
     $piket = new PiketPst();

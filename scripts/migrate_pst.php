@@ -96,6 +96,8 @@ try {
             __DIR__ . '/../sql/2026-12-23_add_ppid_p4.sql',
             __DIR__ . '/../sql/2026-12-23_add_pekppp_p5.sql',
             __DIR__ . '/../sql/2026-12-23_add_potik_p6.sql',
+            __DIR__ . '/../sql/2026-12-23_add_hari_libur_pst.sql',
+            __DIR__ . '/../sql/2026-12-23_add_pst_subrole.sql',
         ];
 
     foreach ($migrations as $sqlFile) {
@@ -140,6 +142,7 @@ try {
         ['kip_checklist', 'prioritas_audit', $isSqlite ? "TEXT NOT NULL DEFAULT 'OK'" : "VARCHAR(5) NOT NULL DEFAULT 'OK'"],
         ['kip_checklist', 'status_drive', $isSqlite ? "TEXT NOT NULL DEFAULT 'Kosong'" : "VARCHAR(10) NOT NULL DEFAULT 'Kosong'"],
         ['kip_checklist', 'status_portal_ppid', $isSqlite ? "TEXT NOT NULL DEFAULT 'Belum Tayang'" : "VARCHAR(20) NOT NULL DEFAULT 'Belum Tayang'"],
+        ['pegawai_pst', 'spesialisasi_fungsional', $isSqlite ? 'TEXT DEFAULT NULL' : 'VARCHAR(100) DEFAULT NULL'],
     ];
 
     foreach ($tambahanKolom as [$table, $column, $definition]) {

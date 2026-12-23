@@ -108,6 +108,10 @@ $totalPages = (int) ceil($total / ITEMS_PER_PAGE);
 $stats = $permohonan->getStats();
 $pegawaiList = $piket->getPoolPiket();
 $editTiket = isset($_GET['edit']) ? $permohonan->getById((int) $_GET['edit']) : null;
+$petaSaranPic = $permohonan->getPetaSaranPic();
+$saranEdit = $editTiket !== null
+    ? $permohonan->sarankanPic((string) $editTiket['kanal'], $editTiket['jenis_layanan'])
+    : null;
 
 $queryString = http_build_query(array_filter([
     'kanal' => $filters['kanal'],
@@ -196,12 +200,20 @@ include __DIR__ . '/../includes/header.php';
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-slate-600 mb-1">PIC</label>
-                    <select name="pic_pegawai_id" class="w-full border border-gray-300 rounded-lg px-3 py-2">
+                    <select name="pic_pegawai_id" id="picEdit" class="w-full border border-gray-300 rounded-lg px-3 py-2">
                         <option value="">-</option>
                         <?php foreach ($pegawaiList as $p): ?>
                             <option value="<?= (int) $p['id'] ?>" <?= (int) $editTiket['pic_pegawai_id'] === (int) $p['id'] ? 'selected' : '' ?>>#<?= (int) $p['no_pool'] ?> &middot; <?= sanitize($p['nama']) ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <?php if ($saranEdit !== null && $saranEdit['utama'] !== null): ?>
+                        <p class="text-xs text-blue-600 mt-1">
+                            <i class="fa-solid fa-lightbulb mr-1"></i>Saran <?= sanitize($saranEdit['fungsi']) ?>:
+                            <b><?= sanitize($saranEdit['utama']['nama']) ?></b>
+                            <button type="button" class="underline font-semibold ml-1"
+                                onclick="document.getElementById('picEdit').value='<?= (int) $saranEdit['utama']['id'] ?>'">Gunakan</button>
+                        </p>
+                    <?php endif; ?>
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-slate-600 mb-1">Batas SLA</label>
@@ -244,7 +256,7 @@ include __DIR__ . '/../includes/header.php';
             <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                     <label class="block text-sm font-semibold text-slate-600 mb-1">Kanal <span class="text-red-500">*</span></label>
-                    <select name="kanal" required class="w-full border border-gray-300 rounded-lg px-3 py-2">
+                    <select name="kanal" id="kanalMasuk" required class="w-full border border-gray-300 rounded-lg px-3 py-2">
                         <option value="">-- Pilih Kanal --</option>
                         <?php foreach (PermohonanLayanan::KANAL as $k): ?>
                             <option value="<?= sanitize($k) ?>"><?= sanitize($k === 'PST RI' ? 'PST RI / Silastik' : $k) ?></option>
@@ -263,13 +275,27 @@ include __DIR__ . '/../includes/header.php';
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-slate-600 mb-1">Jenis Layanan <span class="text-red-500">*</span></label>
-                    <select name="jenis_layanan" required class="w-full border border-gray-300 rounded-lg px-3 py-2">
+                    <select name="jenis_layanan" id="jenisLayanan" required class="w-full border border-gray-300 rounded-lg px-3 py-2">
                         <option value="">-- Pilih Jenis --</option>
                         <?php foreach (PermohonanLayanan::JENIS_LAYANAN as $j): ?>
                             <option value="<?= sanitize($j) ?>"><?= sanitize($j) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
+            </div>
+
+            <!-- Saran PIC otomatis berdasarkan kanal/jenis layanan -->
+            <div id="panelSaranPic" class="hidden bg-blue-50 border border-blue-100 rounded-xl p-4 text-sm">
+                <p class="font-semibold text-blue-800 mb-1">
+                    <i class="fa-solid fa-lightbulb mr-1"></i>Saran PIC otomatis: <span id="saranFungsi">-</span>
+                </p>
+                <p class="text-blue-700">
+                    <span id="saranUtama">-</span>
+                    <span id="saranPendukung" class="text-blue-500"></span>
+                </p>
+                <button type="button" id="pakaiSaran" class="mt-2 bg-blue-600 text-white px-3 py-1 rounded-lg text-xs font-semibold hover:bg-blue-700 disabled:opacity-50">
+                    Gunakan PIC Utama
+                </button>
             </div>
 
             <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -304,7 +330,7 @@ include __DIR__ . '/../includes/header.php';
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <label class="block text-sm font-semibold text-slate-600 mb-1">PIC</label>
-                        <select name="pic_pegawai_id" class="w-full border border-gray-300 rounded-lg px-3 py-2">
+                        <select name="pic_pegawai_id" id="picTambah" class="w-full border border-gray-300 rounded-lg px-3 py-2">
                             <option value="">-</option>
                             <?php foreach ($pegawaiList as $p): ?>
                                 <option value="<?= (int) $p['id'] ?>">#<?= (int) $p['no_pool'] ?> &middot; <?= sanitize($p['nama']) ?></option>
@@ -535,5 +561,54 @@ include __DIR__ . '/../includes/header.php';
     </div>
 
 </div>
+
+<script>
+    const SARAN_PIC = <?= json_encode($petaSaranPic, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+
+    function fungsiPic(kanal, jenis) {
+        if (kanal === 'Humas-PPID') return 'Humas-PPID';
+        if (kanal === 'Surat OPD') return 'Data, Publikasi & Konsultasi';
+        if (kanal === 'Tatap Muka') return 'Front Office';
+        if (['Halo PST', 'PST RI', 'WhatsApp', 'Email'].includes(kanal)) return 'Daring';
+        if (jenis === 'Rekomendasi') return 'Perpustakaan Digital, Romantik, SKM & ZI-WBK';
+        if (['Permintaan Data', 'Publikasi', 'Konsultasi'].includes(jenis)) return 'Data, Publikasi & Konsultasi';
+        return 'Front Office';
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const kanal = document.getElementById('kanalMasuk');
+        const jenis = document.getElementById('jenisLayanan');
+        const panel = document.getElementById('panelSaranPic');
+        const tombol = document.getElementById('pakaiSaran');
+
+        if (!kanal || !jenis || !panel || !tombol) return;
+
+        function perbaruiSaran() {
+            if (!kanal.value) {
+                panel.classList.add('hidden');
+                return;
+            }
+
+            const fungsi = fungsiPic(kanal.value, jenis.value);
+            const saran = SARAN_PIC[fungsi] || {};
+
+            document.getElementById('saranFungsi').textContent = fungsi;
+            document.getElementById('saranUtama').textContent = saran.utama ? ('Utama: ' + saran.utama.nama) : 'Utama: belum dipetakan';
+            document.getElementById('saranPendukung').textContent = saran.pendukung ? (' | Pendukung: ' + saran.pendukung.nama) : '';
+            tombol.disabled = !saran.utama;
+            tombol.dataset.id = saran.utama ? saran.utama.id : '';
+            panel.classList.remove('hidden');
+        }
+
+        kanal.addEventListener('change', perbaruiSaran);
+        jenis.addEventListener('change', perbaruiSaran);
+        tombol.addEventListener('click', function () {
+            if (this.dataset.id) {
+                document.getElementById('picTambah').value = this.dataset.id;
+            }
+        });
+        perbaruiSaran();
+    });
+</script>
 
 <?php include __DIR__ . '/../includes/footer.php'; ?>
