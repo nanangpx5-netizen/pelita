@@ -143,10 +143,10 @@
             <!-- Navigation -->
             <nav class="flex-1 overflow-y-auto p-4 space-y-2">
 
-                <p class="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 mt-2">Menu Utama</p>
+                <p class="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 mt-2">Front-Office</p>
 
                 <a href="<?= base_url('admin/') ?>"
-                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= basename($_SERVER['PHP_SELF']) === 'index.php' && !strpos($_SERVER['REQUEST_URI'], 'buku-tamu') && !strpos($_SERVER['REQUEST_URI'], 'kepuasan') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= basename($_SERVER['PHP_SELF']) === 'index.php' && !strpos($_SERVER['REQUEST_URI'], 'buku-tamu') && !strpos($_SERVER['REQUEST_URI'], 'kepuasan') && !strpos($_SERVER['REQUEST_URI'], 'antrian') && !strpos($_SERVER['REQUEST_URI'], '/piket') && !strpos($_SERVER['REQUEST_URI'], 'permohonan') && !strpos($_SERVER['REQUEST_URI'], 'konsultasi') && !strpos($_SERVER['REQUEST_URI'], '/surat') && !strpos($_SERVER['REQUEST_URI'], '/mph') && !strpos($_SERVER['REQUEST_URI'], 'humas') && !strpos($_SERVER['REQUEST_URI'], 'ppid') && !strpos($_SERVER['REQUEST_URI'], 'pekppp') && !strpos($_SERVER['REQUEST_URI'], 'potik') && !strpos($_SERVER['REQUEST_URI'], 'sync') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-chart-pie w-5"></i>
                     Dashboard
                 </a>
@@ -157,21 +157,103 @@
                     Buku Tamu
                 </a>
 
-                <a href="<?= base_url('admin/kepuasan/') ?>"
-                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'kepuasan') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
-                    <i class="fa-solid fa-star w-5"></i>
-                    Survei Kepuasan
-                </a>
-
                 <a href="<?= base_url('admin/antrian/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'antrian') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-ticket w-5"></i>
                     Antrian
                 </a>
 
-                <div class="my-6 border-t border-gray-100 dark:border-gray-700"></div>
+                <a href="<?= base_url('admin/kepuasan/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'kepuasan') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-star w-5"></i>
+                    Kepuasan (SKM)
+                </a>
 
-                <p class="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Lainnya</p>
+                <div class="my-4 border-t border-gray-100"></div>
+
+                <p class="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Operasional Tim</p>
+
+                <a href="<?= base_url('admin/piket/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], '/piket') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-calendar-check w-5"></i>
+                    Jadwal Piket
+                </a>
+
+                <a href="<?= base_url('admin/permohonan/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'permohonan') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-inbox w-5"></i>
+                    Log Permohonan
+                </a>
+
+                <a href="<?= base_url('admin/konsultasi/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'konsultasi') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-comments w-5"></i>
+                    Catatan Konsultasi
+                </a>
+
+                <a href="<?= base_url('admin/surat/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], '/surat') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-envelope-open-text w-5"></i>
+                    Surat OPD
+                </a>
+
+                <a href="<?= base_url('admin/humas/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'humas') && !strpos($_SERVER['REQUEST_URI'], 'kalender') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-bullhorn w-5"></i>
+                    Humas (Log &amp; FAQ)
+                </a>
+
+                <a href="<?= base_url('admin/humas/kalender.php') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'kalender') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-calendar-days w-5"></i>
+                    Kalender Konten
+                </a>
+
+                <div class="my-4 border-t border-gray-100"></div>
+
+                <p class="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Kepatuhan &amp; Evaluasi</p>
+
+                <a href="<?= base_url('admin/ppid/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'ppid') && !strpos($_SERVER['REQUEST_URI'], 'checklist') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-scale-balanced w-5"></i>
+                    PPID (UU KIP)
+                </a>
+
+                <a href="<?= base_url('admin/ppid/checklist.php') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'checklist') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-list-check w-5"></i>
+                    Checklist Halo KIP
+                </a>
+
+                <a href="<?= base_url('admin/pekppp/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'pekppp') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-clipboard-check w-5"></i>
+                    PEKPPP (58 Item)
+                </a>
+
+                <a href="<?= base_url('admin/potik/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'potik') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-building-columns w-5"></i>
+                    POTIK (2 Lokus)
+                </a>
+
+                <div class="my-4 border-t border-gray-100"></div>
+
+                <p class="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Kinerja &amp; Sistem</p>
+
+                <a href="<?= base_url('admin/mph/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], '/mph') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-chart-line w-5"></i>
+                    Rekap MPH &amp; SLA
+                </a>
+
+                <a href="<?= base_url('admin/sync/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'sync') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-rotate w-5"></i>
+                    Sinkronisasi
+                </a>
+
+                <div class="my-4 border-t border-gray-100"></div>
 
                 <a href="https://halopst.web.bps.go.id/?mfd=3500" target="_blank"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium text-slate-600 hover:bg-white/50 hover:text-bps-blue transition-all duration-300">
@@ -185,16 +267,6 @@
                     <i class="fa-solid fa-clipboard-question w-5"></i>
                     Survei Kebutuhan Data
                     <i class="fa-solid fa-up-right-from-square text-[10px] ml-auto opacity-50"></i>
-                </a>
-
-                <div class="my-6 border-t border-gray-100 dark:border-gray-700"></div>
-
-                <p class="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Sistem</p>
-
-                <a href="<?= base_url('admin/sync/') ?>"
-                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'sync') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
-                    <i class="fa-solid fa-rotate w-5"></i>
-                    Sync Monitor
                 </a>
 
                 <a href="<?= base_url() ?>" target="_blank"

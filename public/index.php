@@ -4,17 +4,20 @@ require_once __DIR__ . '/../config/database.php';
 require_once CLASSES_PATH . '/Database.php';
 require_once CLASSES_PATH . '/BukuTamu.php';
 require_once CLASSES_PATH . '/Kepuasan.php';
+require_once CLASSES_PATH . '/PiketPst.php';
 require_once INCLUDES_PATH . '/functions.php';
 require_once INCLUDES_PATH . '/csrf.php';
 
 // Get statistics from database
 $bukuTamu = new BukuTamu();
 $kepuasan = new Kepuasan();
+$piketPst = new PiketPst();
 
 $bukuTamuStats = $bukuTamu->getStats();
 $tamuHariIni = $bukuTamuStats['hari_ini'] ?? 0;
 $kepuasanStats = $kepuasan->getStats(null, date('Y'));
 $persenSangatPuas = $kepuasanStats['persen_sangat_puas'] ?? 0;
+$piketHariIni = $piketPst->getPiketHariIni();
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -454,6 +457,69 @@ $persenSangatPuas = $kepuasanStats['persen_sangat_puas'] ?? 0;
                     </div>
                 </a>
 
+            </div>
+
+            <!-- E. Petugas Piket Hari Ini + Tautan Layanan Resmi -->
+            <div class="max-w-5xl mx-auto mt-12 grid md:grid-cols-3 gap-6 animate-slide-up" style="animation-delay: 0.8s;">
+
+                <!-- Widget Piket -->
+                <div class="md:col-span-2 glass-card rounded-[2rem] p-8 border-b-4 border-b-bps-blue">
+                    <div class="flex items-start gap-4">
+                        <div class="w-14 h-14 rounded-2xl bg-bps-blue/10 text-bps-blue flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-users text-2xl"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                Petugas Piket Hari Ini &middot; <?= format_tanggal($piketHariIni['tanggal'], 'l, d F Y') ?>
+                            </p>
+                            <p class="text-slate-600 text-sm mt-1"><?= sanitize($piketHariIni['pesan']) ?></p>
+
+                            <?php if ($piketHariIni['p1']): ?>
+                                <div class="flex flex-wrap gap-2 mt-4">
+                                    <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-se-orange/10 text-se-orange text-xs font-bold">
+                                        <i class="fa-solid fa-user-check"></i> P1 Utama: <?= sanitize($piketHariIni['p1']['nama']) ?>
+                                    </span>
+                                    <?php if ($piketHariIni['p2']): ?>
+                                        <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-se-teal/10 text-se-teal text-xs font-bold">
+                                            <i class="fa-solid fa-headset"></i> P2 Backup/Online: <?= sanitize($piketHariIni['p2']['nama']) ?>
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Links Layanan Resmi -->
+                <div class="glass-card rounded-[2rem] p-8 border-b-4 border-b-se-teal">
+                    <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wider mb-4">
+                        <i class="fa-solid fa-link text-se-teal mr-2"></i>Tautan Layanan Resmi BPS
+                    </h3>
+                    <div class="space-y-3">
+                        <a href="https://pst.bps.go.id/" target="_blank"
+                            class="flex items-center gap-3 p-3 rounded-xl bg-white/60 hover:bg-white border border-white/60 hover:border-bps-blue/30 transition-all group">
+                            <div class="w-9 h-9 rounded-lg bg-bps-blue/10 text-bps-blue flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-building-columns"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-slate-700 group-hover:text-bps-blue">Portal PST BPS RI</p>
+                                <p class="text-[11px] text-slate-500 truncate">Silastik &amp; layanan statistik</p>
+                            </div>
+                            <i class="fa-solid fa-up-right-from-square text-[10px] text-slate-400 ml-auto"></i>
+                        </a>
+                        <a href="https://halopst.web.bps.go.id/?mfd=3509" target="_blank"
+                            class="flex items-center gap-3 p-3 rounded-xl bg-white/60 hover:bg-white border border-white/60 hover:border-se-teal/30 transition-all group">
+                            <div class="w-9 h-9 rounded-lg bg-se-teal/10 text-se-teal flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-robot"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-slate-700 group-hover:text-se-teal">HaloPST Jember</p>
+                                <p class="text-[11px] text-slate-500 truncate">Chat AI AIDA &amp; telekonsultasi</p>
+                            </div>
+                            <i class="fa-solid fa-up-right-from-square text-[10px] text-slate-400 ml-auto"></i>
+                        </a>
+                    </div>
+                </div>
             </div>
         </div>
     </main>

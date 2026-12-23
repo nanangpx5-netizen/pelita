@@ -107,11 +107,8 @@ class Database {
                 $schemaFile = dirname(__DIR__) . '/sql/sqlite_schema.sql';
                 if (file_exists($schemaFile)) {
                     $sql = file_get_contents($schemaFile);
-                    $statements = array_filter(array_map('trim', explode(';', $sql)));
-                    foreach ($statements as $stmt) {
-                        if (!empty($stmt)) {
-                            $this->pdo->exec($stmt);
-                        }
+                    foreach ($this->splitSqlStatements($sql) as $stmt) {
+                        $this->pdo->exec($stmt);
                     }
                     error_log("[PELITA] SQLite schema auto-initialized from sqlite_schema.sql");
                 }
@@ -119,6 +116,54 @@ class Database {
         } catch (Exception $e) {
             error_log("[PELITA] Schema init check failed: " . $e->getMessage());
         }
+    }
+
+    /**
+     * Pecah skrip SQL menjadi statement tanpa memotong titik koma di dalam
+     * string literal (mis. teks jawaban FAQ pada sqlite_schema.sql).
+     */
+    private function splitSqlStatements(string $sql): array {
+        $statements = [];
+        $buffer = '';
+        $inQuote = false;
+        $length = strlen($sql);
+
+        for ($i = 0; $i < $length; $i++) {
+            $char = $sql[$i];
+
+            if ($inQuote) {
+                $buffer .= $char;
+                if ($char === "'") {
+                    $next = $i + 1 < $length ? $sql[$i + 1] : '';
+                    $prev = $i > 0 ? $sql[$i - 1] : '';
+                    if ($next === "'") {
+                        $buffer .= $next;
+                        $i++;
+                    } elseif ($prev !== '\\') {
+                        $inQuote = false;
+                    }
+                }
+                continue;
+            }
+
+            if ($char === "'") {
+                $inQuote = true;
+                $buffer .= $char;
+            } elseif ($char === ';') {
+                if (trim($buffer) !== '') {
+                    $statements[] = trim($buffer);
+                }
+                $buffer = '';
+            } else {
+                $buffer .= $char;
+            }
+        }
+
+        if (trim($buffer) !== '') {
+            $statements[] = trim($buffer);
+        }
+
+        return $statements;
     }
 
     public function isSqlite(): bool {

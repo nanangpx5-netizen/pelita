@@ -11,6 +11,9 @@ require_once CLASSES_PATH . '/BukuTamu.php';
 require_once CLASSES_PATH . '/Kepuasan.php';
 require_once CLASSES_PATH . '/Antrian.php';
 require_once CLASSES_PATH . '/Admin.php';
+require_once CLASSES_PATH . '/PiketPst.php';
+require_once CLASSES_PATH . '/PermohonanLayanan.php';
+require_once CLASSES_PATH . '/SuratPermintaanData.php';
 require_once INCLUDES_PATH . '/functions.php';
 require_once INCLUDES_PATH . '/auth.php';
 
@@ -21,12 +24,47 @@ require_login();
 $bukuTamu = new BukuTamu();
 $kepuasan = new Kepuasan();
 $antrian = new Antrian();
+$piket = new PiketPst();
+$permohonan = new PermohonanLayanan();
+$suratModel = new SuratPermintaanData();
 
 $statsBT = $bukuTamu->getStats();
 $statsKP = $kepuasan->getStats();
 $statsAntrian = $antrian->getStats();
 $keperluanStats = $bukuTamu->getKeperluanStats(null, date('Y'));
 $monthlyTrend = $bukuTamu->getMonthlyTrend(date('Y'));
+
+// Monitoring PST & SLA
+$piketHariIni = $piket->getPiketHariIni();
+$statsPermohonan = $permohonan->getStats();
+$tiketAktif = $statsPermohonan['belum'] + $statsPermohonan['proses'] + $statsPermohonan['tertunda'];
+$menungguVerifikasi = $permohonan->countMenungguVerifikasi() + $piket->countMenungguVerifikasi();
+
+$prioritasSla = [];
+foreach ($permohonan->getPrioritasSla(500) as $item) {
+    $prioritasSla[] = [
+        'jenis' => 'Permohonan',
+        'kode' => $item['kode_tiket'],
+        'judul' => $item['nama_pemohon'],
+        'batas' => $item['batas_sla'],
+        'sla' => $item['sla'],
+        'url' => base_url('admin/permohonan/?q=' . urlencode((string) $item['kode_tiket'])),
+    ];
+}
+foreach ($suratModel->getPrioritasSla(500) as $item) {
+    $prioritasSla[] = [
+        'jenis' => 'Surat OPD',
+        'kode' => $item['nomor_surat_masuk'],
+        'judul' => $item['instansi_pengirim'],
+        'batas' => $item['batas_sla'],
+        'sla' => $item['sla'],
+        'url' => base_url('admin/surat/?q=' . urlencode((string) $item['nomor_surat_masuk'])),
+    ];
+}
+usort($prioritasSla, fn($a, $b) => strcmp((string) $a['batas'], (string) $b['batas']));
+$jumlahMendekati = count(array_filter($prioritasSla, fn($x) => $x['sla']['state'] === 'mendekati'));
+$jumlahLewat = count(array_filter($prioritasSla, fn($x) => $x['sla']['state'] === 'lewat'));
+$prioritasTampil = array_slice($prioritasSla, 0, 8);
 
 // Page title
 $pageTitle = 'Dashboard';
@@ -129,6 +167,107 @@ include __DIR__ . '/includes/header.php';
         </div>
     </div>
 
+</div>
+
+<!-- Monitoring PST & SLA Hari Ini -->
+<div class="mb-8 animate-slide-up" style="animation-delay: 0.15s;">
+    <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-tower-broadcast text-bps-blue mr-2"></i>Monitoring PST &amp; SLA Hari Ini</h2>
+        <a href="<?= base_url('admin/mph/') ?>" class="text-sm font-semibold text-bps-blue hover:underline">Rekap MPH &amp; SLA &rarr;</a>
+    </div>
+
+    <div class="grid md:grid-cols-2 lg:grid-cols-6 gap-4">
+        <!-- Petugas Piket Hari Ini -->
+        <div class="lg:col-span-2 glass-card rounded-2xl p-6 border-l-4 border-bps-blue">
+            <div class="flex items-center justify-between mb-3">
+                <span class="text-slate-500 text-xs font-semibold uppercase tracking-wider">Petugas Piket Hari Ini</span>
+                <i class="fa-solid fa-users text-bps-blue"></i>
+            </div>
+            <p class="text-xs text-slate-400 mb-2"><?= format_tanggal($piketHariIni['tanggal'], 'l, d F Y') ?></p>
+            <?php if ($piketHariIni['p1']): ?>
+                <p class="text-sm font-bold text-slate-800"><span class="text-se-orange">P1</span> <?= sanitize($piketHariIni['p1']['nama']) ?></p>
+                <?php if ($piketHariIni['p2']): ?>
+                    <p class="text-sm font-semibold text-slate-600 mt-1"><span class="text-se-teal">P2</span> <?= sanitize($piketHariIni['p2']['nama']) ?></p>
+                <?php endif; ?>
+            <?php else: ?>
+                <p class="text-sm text-slate-500"><?= sanitize($piketHariIni['pesan']) ?></p>
+            <?php endif; ?>
+        </div>
+
+        <!-- Tiket Aktif -->
+        <div class="glass-card rounded-2xl p-6 border-l-4 border-purple-500">
+            <p class="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-3">Tiket Aktif</p>
+            <p class="text-3xl font-bold text-purple-600"><?= $tiketAktif ?></p>
+            <p class="text-xs text-slate-400 mt-1">Belum / Proses / Tertunda</p>
+        </div>
+
+        <!-- Mendekati SLA -->
+        <div class="glass-card rounded-2xl p-6 border-l-4 border-yellow-500">
+            <p class="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-3">Mendekati SLA</p>
+            <p class="text-3xl font-bold text-yellow-600"><?= $jumlahMendekati ?></p>
+            <p class="text-xs text-slate-400 mt-1">&le; 1 hari dari batas</p>
+        </div>
+
+        <!-- Lewat SLA -->
+        <div class="glass-card rounded-2xl p-6 border-l-4 border-red-500">
+            <p class="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-3">Lewat SLA</p>
+            <p class="text-3xl font-bold text-red-600"><?= $jumlahLewat ?></p>
+            <p class="text-xs text-slate-400 mt-1">Perlu tindak lanjut</p>
+        </div>
+
+        <!-- Menunggu Verifikasi -->
+        <div class="glass-card rounded-2xl p-6 border-l-4 border-se-teal">
+            <p class="text-slate-500 text-xs font-semibold uppercase tracking-wider mb-3">Menunggu Verifikasi</p>
+            <p class="text-3xl font-bold text-se-teal"><?= $menungguVerifikasi ?></p>
+            <p class="text-xs text-slate-400 mt-1">Tiket &amp; jadwal piket</p>
+        </div>
+    </div>
+
+    <!-- Tabel prioritas -->
+    <div class="glass-card rounded-2xl overflow-hidden mt-4">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 class="font-bold text-slate-700"><i class="fa-solid fa-triangle-exclamation text-se-orange mr-2"></i>Prioritas Tindak Lanjut SLA</h3>
+            <span class="text-xs text-slate-400">maks. 8 item &middot; permohonan &amp; surat OPD</span>
+        </div>
+
+        <?php if (empty($prioritasTampil)): ?>
+            <div class="p-8 text-center text-slate-500">
+                <i class="fa-solid fa-circle-check text-3xl text-green-300 block mb-2"></i>
+                Tidak ada tiket atau surat yang mendekati / melewati SLA.
+            </div>
+        <?php else: ?>
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Jenis</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Kode / Nomor</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Pemohon / Instansi</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Batas SLA</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status SLA</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tindak</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200">
+                        <?php foreach ($prioritasTampil as $item): ?>
+                            <tr class="hover:bg-gray-50">
+                                <td class="px-4 py-3 text-xs font-semibold text-slate-600"><?= sanitize($item['jenis']) ?></td>
+                                <td class="px-4 py-3 text-sm font-bold text-bps-blue"><?= sanitize((string) $item['kode']) ?></td>
+                                <td class="px-4 py-3 text-sm text-slate-700"><?= sanitize((string) $item['judul']) ?></td>
+                                <td class="px-4 py-3 text-xs text-slate-500"><?= $item['batas'] ? format_tanggal((string) $item['batas'], 'd/m/Y H:i') : '-' ?></td>
+                                <td class="px-4 py-3">
+                                    <span class="<?= $item['sla']['class'] ?> px-2 py-1 rounded-full text-xs font-semibold"><?= sanitize($item['sla']['label']) ?></span>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <a href="<?= $item['url'] ?>" class="text-xs font-semibold text-bps-blue hover:underline">Buka <i class="fa-solid fa-arrow-right text-[10px]"></i></a>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </div>
 </div>
 
 <!-- Content Grid -->

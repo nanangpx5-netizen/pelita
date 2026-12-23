@@ -54,6 +54,11 @@ graph TB
 - **kepuasan**: Stores survey feedback (id, rating, komentar).
 - **admin**: Stores authentication details.
 - **ref_***: Reference tables for normalization (pekerjaan, pendidikan, keperluan).
+- **PST module** (lihat `docs/MODUL_PST.md`): **pegawai_pst** (pool pegawai & peran SK), **piket_jadwal** (jadwal harian P1/P2), **permohonan_layanan** (tiket multi-kanal, SLA, eskalasi tim teknis, SKM), **konsultasi_catatan** (bukti konsultasi + lampiran), **surat_permintaan_data** (tracking surat OPD & balasan). Sejak P2, `permohonan_layanan` dan `piket_jadwal` memiliki kolom verifikasi Ketua/Koordinator (`verifikasi_status`, `verifikasi_oleh`, `verifikasi_at`, `verifikasi_catatan`) dan rekap MPH bulanan diekspor via `classes/MphReporter.php`. Jadwal piket 2027 diimpor dari matriks SK Tim PST melalui `scripts/import_jadwal_piket_2027.php`.
+- **Humas module** (lihat `docs/MODUL_HUMAS.md`): **humas_faq** (bank jawaban baku), **humas_pengaduan** (log DM/email/PPID/SP4N-LAPOR! dengan SLA 2 jam kerja atau 1 hari kerja), dan **humas_kalender_konten** (kalender konten 20 slot/bulan). Hanya dapat diakses di area admin; pengaduan dapat diteruskan menjadi tiket PST kanal Humas-PPID.
+- **PPID module** (lihat `docs/MODUL_PPID.md`): **ppid_permohonan** (tracker UU KIP dengan SLA registrasi 3 hari kerja, jawaban 10 hari kerja, perpanjangan 7 hari kerja) dan **kip_checklist** (75 item bukti dukung Halo KIP, dilengkapi bobot SAQ, prioritas audit, status Drive, dan status portal PPID untuk simulasi skor target 80,00). Data permohonan dan klasifikasi DIK hanya diakses di area admin. Ringkasan lintas unit PST/Humas/PPID tersedia melalui `MphReporter::getRingkasanLintasUnit()`.
+- **PEKPPP module** (lihat `docs/MODUL_PEKPPP.md`): **pekppp_checklist** berisi 58 item bukti dukung pada 6 aspek penilaian, dengan skor kesiapan dan rekap per aspek.
+- **POTIK module** (lihat `docs/MODUL_POTIK.md`): **potik_lokus** (UM Jember dan ITS Mandala), **potik_checklist** (33 butir IPotik x 2 lokus = 66 baris), dan **potik_kegiatan** (log layanan/edukasi/PSV/QC dengan validasi tanggal TTD). Kalkulator IPotik menghasilkan skor 0-4 per aspek dan total dengan zona Hijau/Kuning/Merah.
 
 ## 5. Configuration & Environment Variables
 
@@ -101,8 +106,8 @@ Configuration is handled in `config/app.php` and `config/database.php`.
 
 ### 9.2 Test Coverage
 
-- **Unit Tests**: 17/17 Passed
-- **Modules Verified**: Auth, CSRF, Database, GuestBook, Satisfaction Survey
+- **Unit Tests**: 252/252 Passed (`php tests/run.php`, 0 FAIL)
+- **Modules Verified**: Auth, CSRF, Database, GuestBook, Satisfaction Survey, PST P0 (Pegawai/Piket/Permohonan/SLA), PST P1 (Konsultasi/Lampiran/Surat Permintaan Data), PST P2 (Verifikasi/MPH/CSV export), Humas P3 (FAQ/Pengaduan/Kalender), PPID P4 (Permohonan UU KIP/Checklist Halo KIP/Ringkasan Lintas Unit), PEKPPP P5 (58 Item/Simulasi SAQ), POTIK P6 (2 Lokus/IPotik/QC TTD)
 
 ## 10. Security Verification
 

@@ -13,9 +13,18 @@
 
 # Logs
 /logs/
+error_log
+
+# Uploads & runtime files
+/uploads/
+/storage/
 
 # Cache
 *.cache
 
 # GitHub cache
 /logs/github/
+
+# Agen lokal & brief handoff (tidak dipublikasikan)
+/.agents/
+/docs/HANDOFF_*.md
