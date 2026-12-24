@@ -1,0 +1,6 @@
+username,nama,email,instansi,tipe_akun,lokus_kode,modules,password
+agen_statistik_umj_1,Agen Statistik UMJ 1,agen1@umj.ac.id,UM Jember,eksternal_potik,UMJ,potik:agen_statistik:UMJ,
+agen_statistik_itsm_1,Agen Statistik ITS Mandala 1,agen1@itsmandala.ac.id,ITS Mandala,eksternal_potik,ITSM,potik:agen_statistik:ITSM,
+magang_bps_umj_1,Anak Magang BPS UMJ 1,magang1@bps.go.id,UM Jember,eksternal_potik,UMJ,potik:magang_potik:UMJ,
+magang_bps_itsm_1,Anak Magang BPS ITS Mandala 1,magang1@itsmandala.ac.id,ITS Mandala,eksternal_potik,ITSM,potik:magang_potik:ITSM,
+anggota_tim_statistik_1,Anggota Tim Statistik Modul PST,anggota1@bps.go.id,BPS Kabupaten Jember,internal_bps,,pst:anggota,

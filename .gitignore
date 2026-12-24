@@ -21,6 +21,8 @@ error_log
 
 # Cache
 *.cache
+~$*.docx
+~$*.xlsx
 
 # GitHub cache
 /logs/github/
@@ -28,3 +30,8 @@ error_log
 # Agen lokal & brief handoff (tidak dipublikasikan)
 /.agents/
 /docs/HANDOFF_*.md
+
+# Kredensial akun resmi (jangan di-commit)
+/scripts/*credentials*.csv
+/scripts/accounts.local.csv
+/storage/official_accounts_credentials.csv
