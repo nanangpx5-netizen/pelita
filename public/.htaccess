@@ -1,7 +1,6 @@
 # PELITA - Public .htaccess
 
 RewriteEngine On
-RewriteBase /pelita/public/
 
 # Handle front controller pattern
 RewriteCond %{REQUEST_FILENAME} !-f
