@@ -105,4 +105,16 @@ Navigasi admin ditata menjadi 4 grup pada sidebar dan drawer mobile:
 - Log kegiatan: create, validasi tanggal TTD pada create dan update, filter lokus/PSV, total konsisten, SQL injection, XSS.
 - Update status MoU lokus.
 
-Total suite pada versi ini: **252 asersi PASS, 0 FAIL**.
+Total suite pada versi ini: **330 asersi PASS, 0 FAIL** (termasuk Test 17 RBAC & POTIK dari `tests/RbacPotikTest.php`).
+
+## 8. Arsitektur Dual-Portal & Per-Module RBAC (2026-12-24)
+
+POTIK kini berjalan sebagai portal tersendiri di samping back-office internal PELITA:
+
+- **Gateway PELITA** (`public/index.php`): setiap pemuatan beranda mengeset `$_SESSION['pelita_gateway_passed'] = time()`. Kartu "Portal Pojok Statistik" menuju `potik/`.
+- **Portal publik POTIK** (`potik/index.php`): wajib melewati gateway (berlaku 6 jam; bila tidak, diarahkan kembali ke beranda). Menampilkan profil 2 lokus, roster dinamis **Dosen Pembina & Agen Statistik** (`UserManager::getPotikPublicRoster()`), rekap kegiatan/kunjungan terverifikasi per lokus, tombol Login Workspace, dan **Form Buku Tamu/Konsultasi Mahasiswa** (CSRF + `PotikManager::createKunjungan()`; dropdown Agen opsional terfilter per lokus dan divalidasi server).
+- **Workspace POTIK** (`potik/login.php`, `potik/logout.php`, `potik/dashboard/index.php`, layout `potik/includes/`): terisolasi total dari modul PST/Humas/PPID/PEKPPP. Wajib `require_module_role('potik', [...])`; seluruh POST divalidasi `can_potik()` (`update_butir`, `update_lokus`, `simpan_kegiatan`, `hapus_kegiatan`, `verifikasi_kunjungan`). Pengguna terikat lokus (dosen/agen/magang) hanya melihat lokusnya; `viewer` read-only; `magang_potik` tidak dapat menetapkan Lengkap, MoU, QC, hapus, atau verifikasi. Dashboard memuat grafik perbandingan UMJ vs ITSM dari `PotikManager::getPerbandinganLokus()` (kartu skor 0–4, 5 dimensi, tren kunjungan/kegiatan bulanan, kepatuhan PSV & QC).
+- **Isolasi `/admin/`**: `is_potik_only_user()` diblokir dari seluruh `/admin/*` (redirect ke `potik/dashboard/` dari `admin/login.php` dan `admin/includes/header.php`). Sidebar difilter dengan `has_module_access()` per modul, peran aktual ditampilkan di header. Setiap halaman `admin/*/` memanggil `require_module_role()` modulnya dan menolak mutasi bila `!can_mutate_module()` (viewer = read-only; penghapusan `*hapus*` khusus role `admin` modul, anggota internal ditolak). Ringkasan perbandingan POTIK juga tampil di `admin/index.php` bila berkewenangan.
+- **Peran per modul** (`user_module_roles`): internal `pst/humas/ppid/pekppp/mph/sync/users` = `admin|anggota|viewer`; `potik` = `admin_potik|anggota_potik|dosen_mitra|agen_statistik|magang_potik|viewer`. Pemegang `admin` pada `users` adalah super admin. Kepala Kantor sebagai `viewer` pada semua modul bersifat read-only.
+- **Manajemen User** (`admin/users/index.php`, tautan dari Workspace POTIK): hanya Super Admin atau `admin_potik`. Super Admin mengelola semua akun; Admin POTIK hanya akun khusus-potik. Fitur: buat/ubah akun, atur role per modul + lokus, tombol **Angkat Magang → Agen Statistik** (`UserManager::promoteMagangToAgen()`), aktif/nonaktifkan (tidak untuk akun sendiri), dan reset password.
+- Migrasi: `sql/2026-12-24_add_rbac_potik_portal.sql` (MySQL) / `sql/sqlite_schema.sql` (SQLite), dijalankan via `php scripts/migrate_rbac_potik.php`.

@@ -12,6 +12,8 @@ class PotikManager {
     private string $lokusTable = 'potik_lokus';
     private string $checklistTable = 'potik_checklist';
     private string $kegiatanTable = 'potik_kegiatan';
+    private string $kunjunganTable = 'potik_kunjungan';
+    private string $adminTable = 'admin';
 
     public const LOKUS = ['UMJ', 'ITSM'];
     public const LOKUS_NAMA = ['UMJ' => 'UM Jember', 'ITSM' => 'ITS Mandala'];
@@ -21,6 +23,10 @@ class PotikManager {
     public const JENIS_KEGIATAN = ['Kunjungan', 'Edukasi', 'Konsultasi', 'Pembinaan Agen', 'Rapat', 'Lainnya'];
     public const STATUS_PSV = ['Belum Entri', 'Sudah Entri', 'Perlu Perbaikan'];
     public const STATUS_QC = ['Belum QC', 'Lolos QC', 'Perlu Perbaikan'];
+    public const DIMENSI = ['Kelembagaan', 'Aksesibilitas', 'Kualitas SDM', 'Efektivitas Kegiatan', 'Kolaborasi'];
+    public const STATUS_PENGUNJUNG = ['Mahasiswa', 'Dosen', 'Tendik', 'Umum'];
+    public const JENIS_LAYANAN_KUNJUNGAN = ['Konsultasi Data', 'Edukasi', 'Pendampingan Riset', 'Lainnya'];
+    public const STATUS_VERIFIKASI_KUNJUNGAN = ['Menunggu Verifikasi', 'Terverifikasi'];
 
     public function __construct() {
         $this->db = Database::getInstance();
@@ -128,9 +134,11 @@ class PotikManager {
 
         if ($existing !== null) {
             // Tautan & catatan hasil kerja admin dipertahankan bila import tidak mengirim ulang.
-            foreach (['tautan_bukti', 'catatan'] as $key) {
+            foreach (['tautan_bukti', 'catatan', 'updated_by'] as $key) {
                 if (array_key_exists($key, $data)) {
-                    $fields[$key] = $this->nullableString($data[$key]);
+                    $fields[$key] = $key === 'updated_by'
+                        ? $this->resolveUserId($data[$key])
+                        : $this->nullableString($data[$key]);
                 }
             }
             $this->db->update(
@@ -146,6 +154,7 @@ class PotikManager {
         $fields['no_butir'] = $noButir;
         $fields['tautan_bukti'] = $this->nullableString($data['tautan_bukti'] ?? null);
         $fields['catatan'] = $this->nullableString($data['catatan'] ?? null);
+        $fields['updated_by'] = $this->resolveUserId($data['updated_by'] ?? null);
         $this->db->insert($this->checklistTable, $fields);
 
         return true;
@@ -207,6 +216,10 @@ class PotikManager {
             if (array_key_exists($key, $data)) {
                 $fields[$key] = $this->nullableString($data[$key]);
             }
+        }
+
+        if (array_key_exists('updated_by', $data)) {
+            $fields['updated_by'] = $this->resolveUserId($data['updated_by']);
         }
 
         if ($fields === []) {
@@ -276,6 +289,7 @@ class PotikManager {
             'status_qc' => $qc,
             'tautan_bukti' => $this->nullableString($data['tautan_bukti'] ?? null),
             'catatan' => $this->nullableString($data['catatan'] ?? null),
+            'created_by' => $this->resolveUserId($data['created_by'] ?? null),
             'created_at' => $this->now(),
             'updated_at' => $this->now(),
         ]);
@@ -357,6 +371,10 @@ class PotikManager {
             if (array_key_exists($key, $data)) {
                 $fields[$key] = $this->nullableString($data[$key]);
             }
+        }
+
+        if (array_key_exists('created_by', $data)) {
+            $fields['created_by'] = $this->resolveUserId($data['created_by']);
         }
 
         if ($fields === []) {
@@ -549,6 +567,334 @@ class PotikManager {
         }
 
         return $hasil;
+    }
+
+    // ------------------------------------------------------------------
+    // Kunjungan (buku tamu / konsultasi mahasiswa)
+    // ------------------------------------------------------------------
+
+    public function createKunjungan(array $data): int {
+        $lokus = (string) ($data['lokus_kode'] ?? '');
+        if (!in_array($lokus, self::LOKUS, true)) {
+            throw new InvalidArgumentException('Lokus harus UMJ atau ITSM.');
+        }
+
+        $tanggal = $this->normalizeDate($data['tanggal_kunjungan'] ?? null) ?: date('Y-m-d');
+
+        $nama = trim((string) ($data['nama_pengunjung'] ?? ''));
+        if ($nama === '') {
+            throw new InvalidArgumentException('Nama pengunjung wajib diisi.');
+        }
+
+        $statusPengunjung = (string) ($data['status_pengunjung'] ?? '');
+        if (!in_array($statusPengunjung, self::STATUS_PENGUNJUNG, true)) {
+            throw new InvalidArgumentException('Status pengunjung tidak valid.');
+        }
+
+        $jenis = (string) ($data['jenis_layanan'] ?? '');
+        if (!in_array($jenis, self::JENIS_LAYANAN_KUNJUNGAN, true)) {
+            throw new InvalidArgumentException('Jenis layanan kunjungan tidak valid.');
+        }
+
+        $topik = trim((string) ($data['topik'] ?? ''));
+        if ($topik === '') {
+            throw new InvalidArgumentException('Topik kunjungan wajib diisi.');
+        }
+
+        return $this->db->insert($this->kunjunganTable, [
+            'lokus_kode' => $lokus,
+            'tanggal_kunjungan' => $tanggal,
+            'nama_pengunjung' => $nama,
+            'status_pengunjung' => $statusPengunjung,
+            'prodi_instansi' => $this->nullableString($data['prodi_instansi'] ?? null),
+            'no_hp' => $this->nullableString($data['no_hp'] ?? null),
+            'jenis_layanan' => $jenis,
+            'topik' => $topik,
+            'agen_user_id' => $this->resolveUserId($data['agen_user_id'] ?? null),
+            'status_verifikasi' => 'Menunggu Verifikasi',
+            'verified_by' => null,
+            'catatan' => $this->nullableString($data['catatan'] ?? null),
+            'created_at' => $this->now(),
+        ]);
+    }
+
+    public function getKunjunganFiltered(array $filters = [], int $page = 1, int $limit = ITEMS_PER_PAGE): array {
+        $page = max(1, $page);
+        $limit = max(1, $limit);
+        $offset = ($page - 1) * $limit;
+
+        $conditions = [];
+        $params = [];
+
+        if (!empty($filters['lokus_kode'])) {
+            if (!in_array($filters['lokus_kode'], self::LOKUS, true)) {
+                throw new InvalidArgumentException('Lokus harus UMJ atau ITSM.');
+            }
+            $conditions[] = 'k.lokus_kode = :lokus';
+            $params['lokus'] = $filters['lokus_kode'];
+        }
+        if (!empty($filters['status_verifikasi'])) {
+            $conditions[] = 'k.status_verifikasi = :status';
+            $params['status'] = $filters['status_verifikasi'];
+        }
+        if (!empty($filters['status_pengunjung'])) {
+            $conditions[] = 'k.status_pengunjung = :sp';
+            $params['sp'] = $filters['status_pengunjung'];
+        }
+        if (!empty($filters['jenis_layanan'])) {
+            $conditions[] = 'k.jenis_layanan = :jenis';
+            $params['jenis'] = $filters['jenis_layanan'];
+        }
+        if (!empty($filters['agen_user_id'])) {
+            $conditions[] = 'k.agen_user_id = :agen';
+            $params['agen'] = (int) $filters['agen_user_id'];
+        }
+        if (!empty($filters['tahun'])) {
+            $bulan = isset($filters['bulan']) && (int) $filters['bulan'] >= 1 && (int) $filters['bulan'] <= 12
+                ? sprintf('%04d-%02d', (int) $filters['tahun'], (int) $filters['bulan'])
+                : (string) (int) $filters['tahun'];
+            $conditions[] = 'k.tanggal_kunjungan LIKE :periode';
+            $params['periode'] = $bulan . '%';
+        }
+        if (!empty($filters['q'])) {
+            $like = '%' . trim((string) $filters['q']) . '%';
+            $conditions[] = '(k.nama_pengunjung LIKE :q1 OR k.topik LIKE :q2 OR k.prodi_instansi LIKE :q3)';
+            $params['q1'] = $like;
+            $params['q2'] = $like;
+            $params['q3'] = $like;
+        }
+
+        $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
+
+        return $this->db->fetchAll(
+            "SELECT k.*, a.nama AS agen_nama, v.nama AS verifier_nama
+             FROM {$this->kunjunganTable} k
+             LEFT JOIN {$this->adminTable} a ON k.agen_user_id = a.id
+             LEFT JOIN {$this->adminTable} v ON k.verified_by = v.id
+             {$where}
+             ORDER BY k.tanggal_kunjungan DESC, k.id DESC
+             LIMIT {$limit} OFFSET {$offset}",
+            $params
+        );
+    }
+
+    public function verifyKunjungan(int $id, int $verifierUserId, ?int $agenUserId = null): bool {
+        $row = $this->db->fetch(
+            "SELECT * FROM {$this->kunjunganTable} WHERE id = :id",
+            ['id' => $id]
+        );
+        if ($row === null) {
+            return false;
+        }
+
+        $this->resolveUserId($verifierUserId);
+
+        $fields = [
+            'status_verifikasi' => 'Terverifikasi',
+            'verified_by' => $verifierUserId,
+        ];
+
+        if ($agenUserId !== null) {
+            $fields['agen_user_id'] = $this->resolveUserId($agenUserId);
+        }
+
+        $this->db->update($this->kunjunganTable, $fields, 'id = :id', ['id' => $id]);
+
+        return true;
+    }
+
+    public function getStatsKunjungan(string $lokusKode, ?int $tahun = null): array {
+        if (!in_array($lokusKode, self::LOKUS, true)) {
+            throw new InvalidArgumentException('Lokus harus UMJ atau ITSM.');
+        }
+
+        $tahun = $tahun ?? (int) date('Y');
+        $conditions = 'lokus_kode = :lokus AND tanggal_kunjungan LIKE :periode';
+        $params = ['lokus' => $lokusKode, 'periode' => $tahun . '%'];
+
+        $row = $this->db->fetch(
+            "SELECT COUNT(*) AS total,
+                    SUM(CASE WHEN status_verifikasi = 'Menunggu Verifikasi' THEN 1 ELSE 0 END) AS menunggu,
+                    SUM(CASE WHEN status_verifikasi = 'Terverifikasi' THEN 1 ELSE 0 END) AS terverifikasi,
+                    SUM(CASE WHEN tanggal_kunjungan = :today THEN 1 ELSE 0 END) AS hari_ini
+             FROM {$this->kunjunganTable}
+             WHERE {$conditions}",
+            array_merge($params, ['today' => date('Y-m-d')])
+        );
+
+        $total = (int) ($row['total'] ?? 0);
+        $terverifikasi = (int) ($row['terverifikasi'] ?? 0);
+
+        $perStatus = [];
+        foreach ($this->db->fetchAll(
+            "SELECT status_pengunjung, COUNT(*) AS jumlah FROM {$this->kunjunganTable}
+             WHERE {$conditions} GROUP BY status_pengunjung",
+            $params
+        ) as $r) {
+            $perStatus[$r['status_pengunjung']] = (int) $r['jumlah'];
+        }
+
+        $perJenis = [];
+        foreach ($this->db->fetchAll(
+            "SELECT jenis_layanan, COUNT(*) AS jumlah FROM {$this->kunjunganTable}
+             WHERE {$conditions} GROUP BY jenis_layanan",
+            $params
+        ) as $r) {
+            $perJenis[$r['jenis_layanan']] = (int) $r['jumlah'];
+        }
+
+        $perBulan = array_fill(1, 12, 0);
+        foreach ($this->db->fetchAll(
+            "SELECT substr(tanggal_kunjungan, 6, 2) AS bulan, COUNT(*) AS jumlah
+             FROM {$this->kunjunganTable}
+             WHERE {$conditions} GROUP BY bulan",
+            $params
+        ) as $r) {
+            $bulan = (int) $r['bulan'];
+            if ($bulan >= 1 && $bulan <= 12) {
+                $perBulan[$bulan] = (int) $r['jumlah'];
+            }
+        }
+
+        return [
+            'lokus_kode' => $lokusKode,
+            'tahun' => $tahun,
+            'total' => $total,
+            'menunggu' => (int) ($row['menunggu'] ?? 0),
+            'terverifikasi' => $terverifikasi,
+            'persen_terverifikasi' => $total > 0 ? round($terverifikasi / $total * 100, 1) : 0.0,
+            'hari_ini' => (int) ($row['hari_ini'] ?? 0),
+            'per_status' => $perStatus,
+            'per_jenis' => $perJenis,
+            'per_bulan' => $perBulan,
+        ];
+    }
+
+    /**
+     * Perbandingan kedua lokus untuk grafik pimpinan dalam satu tahun.
+     */
+    public function getPerbandinganLokus(int $tahun): array {
+        if ($tahun < 2000 || $tahun > 2100) {
+            throw new InvalidArgumentException('Tahun tidak valid (2000-2100).');
+        }
+
+        $hasil = [
+            'tahun' => $tahun,
+            'lokus' => [],
+            'dimensi' => [],
+        ];
+
+        foreach (self::DIMENSI as $dimensi) {
+            $hasil['dimensi'][$dimensi] = [];
+        }
+
+        foreach (self::LOKUS as $lokusKode) {
+            $skor = $this->getSkorIpotik($lokusKode);
+            $lokusRow = $this->getLokus($lokusKode);
+            $statsKunjungan = $this->getStatsKunjungan($lokusKode, $tahun);
+
+            $checklist = $this->db->fetchAll(
+                "SELECT * FROM {$this->checklistTable} WHERE lokus_kode = :lokus ORDER BY no_butir ASC",
+                ['lokus' => $lokusKode]
+            );
+
+            $dimensiAgg = [];
+            foreach ($checklist as $row) {
+                $dimensi = (string) ($row['dimensi'] ?? '-');
+                if (!isset($dimensiAgg[$dimensi])) {
+                    $dimensiAgg[$dimensi] = ['dimensi' => $dimensi, 'raw' => 0.0, 'maks' => 0.0, 'butir' => 0, 'lengkap' => 0, 'sebagian' => 0, 'belum' => 0];
+                }
+                $dimensiAgg[$dimensi]['raw'] += (float) $row['kontribusi_maks'] * (float) $row['skor_rasio'];
+                $dimensiAgg[$dimensi]['maks'] += (float) $row['kontribusi_maks'];
+                $dimensiAgg[$dimensi]['butir']++;
+                if ($row['status_bukti'] === 'Lengkap') {
+                    $dimensiAgg[$dimensi]['lengkap']++;
+                } elseif ($row['status_bukti'] === 'Sebagian') {
+                    $dimensiAgg[$dimensi]['sebagian']++;
+                } else {
+                    $dimensiAgg[$dimensi]['belum']++;
+                }
+            }
+
+            $perDimensi = [];
+            foreach (self::DIMENSI as $dimensi) {
+                $agg = $dimensiAgg[$dimensi] ?? ['raw' => 0.0, 'maks' => 0.0, 'butir' => 0, 'lengkap' => 0, 'sebagian' => 0, 'belum' => 0];
+                $entry = [
+                    'dimensi' => $dimensi,
+                    'skor' => $agg['maks'] > 0 ? round($agg['raw'] / $agg['maks'] * 4, 2) : 0.0,
+                    'sasaran' => $agg['maks'] > 0 ? round($agg['maks'] / max(0.0001, (float) array_sum(array_column($checklist, 'kontribusi_maks'))) * 4, 2) : 0.0,
+                    'butir' => $agg['butir'],
+                    'lengkap' => $agg['lengkap'],
+                    'sebagian' => $agg['sebagian'],
+                    'belum' => $agg['belum'],
+                ];
+                $perDimensi[$dimensi] = $entry;
+                $hasil['dimensi'][$dimensi][$lokusKode] = $entry;
+            }
+
+            $kegiatanRow = $this->db->fetch(
+                "SELECT COUNT(*) AS total,
+                        SUM(CASE WHEN status_psv = 'Sudah Entri' THEN 1 ELSE 0 END) AS psv_sudah,
+                        SUM(CASE WHEN status_qc = 'Lolos QC' THEN 1 ELSE 0 END) AS qc_lolos
+                 FROM {$this->kegiatanTable}
+                 WHERE lokus_kode = :lokus AND tanggal_kegiatan LIKE :periode",
+                ['lokus' => $lokusKode, 'periode' => $tahun . '%']
+            );
+
+            $totalKegiatan = (int) ($kegiatanRow['total'] ?? 0);
+            $perBulanKegiatan = array_fill(1, 12, 0);
+            foreach ($this->db->fetchAll(
+                "SELECT substr(tanggal_kegiatan, 6, 2) AS bulan, COUNT(*) AS jumlah
+                 FROM {$this->kegiatanTable}
+                 WHERE lokus_kode = :lokus AND tanggal_kegiatan LIKE :periode
+                 GROUP BY bulan",
+                ['lokus' => $lokusKode, 'periode' => $tahun . '%']
+            ) as $r) {
+                $b = (int) $r['bulan'];
+                if ($b >= 1 && $b <= 12) {
+                    $perBulanKegiatan[$b] = (int) $r['jumlah'];
+                }
+            }
+
+            $hasil['lokus'][$lokusKode] = [
+                'kode_lokus' => $lokusKode,
+                'nama_lokus' => self::LOKUS_NAMA[$lokusKode],
+                'status_mou' => $lokusRow['status_mou'] ?? null,
+                'skor_total' => $skor['skor_total'],
+                'skor_maks' => 4.0,
+                'persentase' => $skor['persentase'],
+                'zona' => $skor['zona'],
+                'per_aspek' => $skor['per_aspek'],
+                'dimensi' => $perDimensi,
+                'kunjungan' => $statsKunjungan,
+                'kegiatan' => [
+                    'total' => $totalKegiatan,
+                    'persen_psv' => $totalKegiatan > 0 ? round(((int) ($kegiatanRow['psv_sudah'] ?? 0)) / $totalKegiatan * 100, 1) : 0.0,
+                    'persen_qc' => $totalKegiatan > 0 ? round(((int) ($kegiatanRow['qc_lolos'] ?? 0)) / $totalKegiatan * 100, 1) : 0.0,
+                    'per_bulan' => $perBulanKegiatan,
+                ],
+            ];
+        }
+
+        return $hasil;
+    }
+
+    private function resolveUserId(mixed $value): ?int {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $id = (int) $value;
+        $row = $this->db->fetch(
+            "SELECT id FROM {$this->adminTable} WHERE id = :id",
+            ['id' => $id]
+        );
+
+        if ($row === null) {
+            throw new InvalidArgumentException('User tidak ditemukan.');
+        }
+
+        return $id;
     }
 
     private function normalizeBukti(mixed $value): string {

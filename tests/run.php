@@ -27,6 +27,7 @@ require_once CLASSES_PATH . '/PpidPermohonan.php';
 require_once CLASSES_PATH . '/KipChecklist.php';
 require_once CLASSES_PATH . '/PekpppChecklist.php';
 require_once CLASSES_PATH . '/PotikManager.php';
+require_once CLASSES_PATH . '/UserManager.php';
 require_once INCLUDES_PATH . '/functions.php';
 require_once INCLUDES_PATH . '/auth.php';
 require_once INCLUDES_PATH . '/csrf.php';
@@ -1457,6 +1458,15 @@ test_assert(
     'updatePegawai() menyimpan spesialisasi_fungsional'
 );
 $piket->deletePegawai($spesId);
+
+echo "\n== Test 17: RBAC & POTIK (RbacPotikTest) ==\n";
+require_once __DIR__ . '/RbacPotikTest.php';
+pelita_run_rbac_potik_tests(
+    static function (bool $cond, string $msg): void {
+        test_assert($cond, $msg);
+    },
+    $db
+);
 
 echo "\n== Summary ==\n";
 echo "Passed: {$results['passed']}\n";

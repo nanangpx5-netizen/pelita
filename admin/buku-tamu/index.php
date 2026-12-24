@@ -12,6 +12,8 @@ require_once INCLUDES_PATH . '/functions.php';
 require_once INCLUDES_PATH . '/auth.php';
 
 require_login();
+$currentModule = 'pst';
+require_module_role('pst');
 
 $bukuTamu = new BukuTamu();
 

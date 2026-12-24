@@ -98,6 +98,7 @@ try {
             __DIR__ . '/../sql/2026-12-23_add_potik_p6.sql',
             __DIR__ . '/../sql/2026-12-23_add_hari_libur_pst.sql',
             __DIR__ . '/../sql/2026-12-23_add_pst_subrole.sql',
+            __DIR__ . '/../sql/2026-12-24_add_rbac_potik_portal.sql',
         ];
 
     foreach ($migrations as $sqlFile) {
@@ -143,6 +144,11 @@ try {
         ['kip_checklist', 'status_drive', $isSqlite ? "TEXT NOT NULL DEFAULT 'Kosong'" : "VARCHAR(10) NOT NULL DEFAULT 'Kosong'"],
         ['kip_checklist', 'status_portal_ppid', $isSqlite ? "TEXT NOT NULL DEFAULT 'Belum Tayang'" : "VARCHAR(20) NOT NULL DEFAULT 'Belum Tayang'"],
         ['pegawai_pst', 'spesialisasi_fungsional', $isSqlite ? 'TEXT DEFAULT NULL' : 'VARCHAR(100) DEFAULT NULL'],
+        ['admin', 'tipe_akun', $isSqlite ? "TEXT NOT NULL DEFAULT 'internal_bps'" : "VARCHAR(30) NOT NULL DEFAULT 'internal_bps'"],
+        ['admin', 'lokus_kode', $isSqlite ? 'TEXT DEFAULT NULL' : 'VARCHAR(10) DEFAULT NULL'],
+        ['admin', 'instansi', $isSqlite ? 'TEXT DEFAULT NULL' : 'VARCHAR(100) DEFAULT NULL'],
+        ['potik_kegiatan', 'created_by', $isSqlite ? 'INTEGER DEFAULT NULL' : 'INT UNSIGNED DEFAULT NULL'],
+        ['potik_checklist', 'updated_by', $isSqlite ? 'INTEGER DEFAULT NULL' : 'INT UNSIGNED DEFAULT NULL'],
     ];
 
     foreach ($tambahanKolom as [$table, $column, $definition]) {

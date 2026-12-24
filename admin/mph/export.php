@@ -11,6 +11,8 @@ require_once CLASSES_PATH . '/MphReporter.php';
 require_once INCLUDES_PATH . '/auth.php';
 
 require_login();
+$currentModule = 'mph';
+require_module_role('mph');
 
 $tahun = (int) ($_GET['tahun'] ?? date('Y'));
 $bulan = (int) ($_GET['bulan'] ?? date('m'));

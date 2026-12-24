@@ -2,7 +2,26 @@
 /**
  * Admin Header Template
  * Theme: Modern Glassmorphism (SE2026)
+ * Per-Module RBAC: pengguna POTIK-only diblokir dari /admin/*,
+ * menu sidebar difilter dengan has_module_access(), peran aktual ditampilkan.
  */
+if (function_exists('is_potik_only_user') && is_potik_only_user()) {
+    redirect('potik/dashboard/');
+}
+
+$pelitaRoleParts = [];
+if (function_exists('is_super_admin') && is_super_admin()) {
+    $pelitaRoleParts[] = 'Super Admin';
+}
+if (function_exists('current_module_roles')) {
+    $pelitaModulLabel = ['pst' => 'PST', 'humas' => 'Humas', 'ppid' => 'PPID', 'pekppp' => 'PEKPPP', 'potik' => 'POTIK', 'mph' => 'MPH', 'sync' => 'Sync', 'users' => 'User'];
+    foreach (current_module_roles() as $modCode => $entry) {
+        $roleCode = is_array($entry) ? ($entry['role'] ?? '') : (string) $entry;
+        $pelitaRoleParts[] = ucfirst((string) $roleCode) . ' ' . ($pelitaModulLabel[$modCode] ?? strtoupper((string) $modCode));
+    }
+}
+$pelitaRoleLabel = $pelitaRoleParts ? implode(' · ', $pelitaRoleParts) : 'Administrator';
+$pelitaReadOnly = isset($currentModule) && function_exists('can_mutate_module') && !can_mutate_module((string) $currentModule);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -151,107 +170,153 @@
                     Dashboard
                 </a>
 
-                <a href="<?= base_url('admin/buku-tamu/') ?>"
+                <?php if (has_module_access('pst')): ?>
+<a href="<?= base_url('admin/buku-tamu/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'buku-tamu') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-book-open w-5"></i>
                     Buku Tamu
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/antrian/') ?>"
+                <?php if (has_module_access('pst')): ?>
+<a href="<?= base_url('admin/antrian/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'antrian') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-ticket w-5"></i>
                     Antrian
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/kepuasan/') ?>"
+                <?php if (has_module_access('pst')): ?>
+<a href="<?= base_url('admin/kepuasan/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'kepuasan') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-star w-5"></i>
                     Kepuasan (SKM)
                 </a>
+<?php endif; ?>
 
                 <div class="my-4 border-t border-gray-100"></div>
 
                 <p class="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Operasional Tim</p>
 
-                <a href="<?= base_url('admin/piket/') ?>"
+                <?php if (has_module_access('pst')): ?>
+<a href="<?= base_url('admin/piket/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], '/piket') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-calendar-check w-5"></i>
                     Jadwal Piket
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/permohonan/') ?>"
+                <?php if (has_module_access('pst')): ?>
+<a href="<?= base_url('admin/permohonan/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'permohonan') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-inbox w-5"></i>
                     Log Permohonan
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/konsultasi/') ?>"
+                <?php if (has_module_access('pst')): ?>
+<a href="<?= base_url('admin/konsultasi/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'konsultasi') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-comments w-5"></i>
                     Catatan Konsultasi
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/surat/') ?>"
+                <?php if (has_module_access('pst')): ?>
+<a href="<?= base_url('admin/surat/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], '/surat') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-envelope-open-text w-5"></i>
                     Surat OPD
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/humas/') ?>"
+                <?php if (has_module_access('humas')): ?>
+<a href="<?= base_url('admin/humas/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'humas') && !strpos($_SERVER['REQUEST_URI'], 'kalender') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-bullhorn w-5"></i>
                     Humas (Log &amp; FAQ)
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/humas/kalender.php') ?>"
+                <?php if (has_module_access('humas')): ?>
+<a href="<?= base_url('admin/humas/kalender.php') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'kalender') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-calendar-days w-5"></i>
                     Kalender Konten
                 </a>
+<?php endif; ?>
 
                 <div class="my-4 border-t border-gray-100"></div>
 
                 <p class="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Kepatuhan &amp; Evaluasi</p>
 
-                <a href="<?= base_url('admin/ppid/') ?>"
+                <?php if (has_module_access('ppid')): ?>
+<a href="<?= base_url('admin/ppid/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'ppid') && !strpos($_SERVER['REQUEST_URI'], 'checklist') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-scale-balanced w-5"></i>
                     PPID (UU KIP)
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/ppid/checklist.php') ?>"
+                <?php if (has_module_access('ppid')): ?>
+<a href="<?= base_url('admin/ppid/checklist.php') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'checklist') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-list-check w-5"></i>
                     Checklist Halo KIP
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/pekppp/') ?>"
+                <?php if (has_module_access('pekppp')): ?>
+<a href="<?= base_url('admin/pekppp/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'pekppp') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-clipboard-check w-5"></i>
                     PEKPPP (58 Item)
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/potik/') ?>"
+                <?php if (has_module_access('potik')): ?>
+<a href="<?= base_url('admin/potik/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'potik') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-building-columns w-5"></i>
                     POTIK (2 Lokus)
                 </a>
+<?php endif; ?>
+
+                <?php if (has_module_access('potik')): ?>
+                <a href="<?= base_url('potik/dashboard/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 text-slate-600 hover:bg-white/50 hover:text-bps-blue">
+                    <i class="fa-solid fa-table-columns w-5"></i>
+                    Workspace POTIK
+                </a>
+                <?php endif; ?>
 
                 <div class="my-4 border-t border-gray-100"></div>
 
                 <p class="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Kinerja &amp; Sistem</p>
 
-                <a href="<?= base_url('admin/mph/') ?>"
+                <?php if (has_module_access('mph')): ?>
+<a href="<?= base_url('admin/mph/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], '/mph') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-chart-line w-5"></i>
                     Rekap MPH &amp; SLA
                 </a>
+<?php endif; ?>
 
-                <a href="<?= base_url('admin/sync/') ?>"
+                <?php if (has_module_access('sync')): ?>
+<a href="<?= base_url('admin/sync/') ?>"
                     class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'sync') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
                     <i class="fa-solid fa-rotate w-5"></i>
                     Sinkronisasi
                 </a>
+<?php endif; ?>
+
+                <?php if (has_module_access('users')): ?>
+                <a href="<?= base_url('admin/users/') ?>"
+                    class="flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition-all duration-300 nav-item <?= strpos($_SERVER['REQUEST_URI'], 'admin/users') ? 'active' : 'text-slate-600 hover:bg-white/50 hover:text-bps-blue' ?>">
+                    <i class="fa-solid fa-users-gear w-5"></i>
+                    Manajemen User
+                </a>
+                <?php endif; ?>
 
                 <div class="my-4 border-t border-gray-100"></div>
 
@@ -305,8 +370,8 @@
 
                 <div class="flex items-center gap-4">
                     <div class="hidden sm:flex flex-col items-end mr-2">
-                        <span class="text-sm font-bold text-slate-700"><?= admin_name() ?></span>
-                        <span class="text-xs text-slate-500">Administrator</span>
+                        <span class="text-sm font-bold text-slate-700"><?= htmlspecialchars(admin_name(), ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="text-xs text-slate-500"><?= htmlspecialchars($pelitaRoleLabel, ENT_QUOTES, 'UTF-8') ?></span>
                     </div>
                     <div
                         class="w-10 h-10 rounded-full bg-gradient-to-br from-bps-blue to-bps-dark text-white flex items-center justify-center font-bold shadow-md border-2 border-white">
@@ -333,4 +398,10 @@
                     <button onclick="this.parentElement.remove()" class="ml-auto text-red-500 hover:text-red-700"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <?php unset($_SESSION['flash_error']); endif; ?>
+                <?php if (!empty($pelitaReadOnly)): ?>
+                <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex items-center gap-3 text-amber-800">
+                    <i class="fa-solid fa-eye"></i>
+                    <span class="text-sm font-medium">Mode baca-saja: peran Anda pada modul ini adalah <b>viewer</b>, sehingga aksi tambah/edit/hapus dinonaktifkan.</span>
+                </div>
+                <?php endif; ?>
                 <!-- Content injected here -->

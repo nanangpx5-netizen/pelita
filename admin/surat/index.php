@@ -17,6 +17,8 @@ require_once INCLUDES_PATH . '/auth.php';
 require_once INCLUDES_PATH . '/csrf.php';
 
 require_login();
+$currentModule = 'pst';
+require_module_role('pst');
 
 $surat = new SuratPermintaanData();
 $piket = new PiketPst();
@@ -28,6 +30,17 @@ $permohonanModel = new PermohonanLayanan();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!validate_csrf()) {
         $_SESSION['flash_error'] = 'Sesi telah berakhir. Silakan coba lagi.';
+        redirect('admin/surat/');
+    }
+
+    if (!can_mutate_module('pst')) {
+        $_SESSION['flash_error'] = 'Akun Anda hanya memiliki akses baca (viewer) pada modul ini.';
+        redirect('admin/surat/');
+    }
+
+    $aksiPost = (string) ($_POST['aksi'] ?? '');
+    if (module_role('pst') === 'anggota' && (str_contains($aksiPost, 'hapus') || str_contains($aksiPost, 'delete'))) {
+        $_SESSION['flash_error'] = 'Penghapusan data hanya untuk Admin modul ini. Hubungi Admin/Super Admin.';
         redirect('admin/surat/');
     }
 

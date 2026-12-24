@@ -63,4 +63,33 @@ class Admin {
     public function verifyPassword(string $password, string $hash): bool {
         return password_verify($password, $hash);
     }
+
+    /**
+     * Per-module roles untuk satu user.
+     * Mengembalikan map [module_code => ['role' => ..., 'lokus_kode' => ...]].
+     * Aman pada database lama yang belum dimigrasi (tabel belum ada).
+     */
+    public function getModuleRoles(int $userId): array {
+        try {
+            $rows = $this->db->fetchAll(
+                "SELECT module_code, module_role, lokus_kode
+                 FROM user_module_roles
+                 WHERE user_id = :userId
+                 ORDER BY module_code ASC",
+                ['userId' => $userId]
+            );
+        } catch (PDOException $e) {
+            return [];
+        }
+
+        $roles = [];
+        foreach ($rows as $row) {
+            $roles[(string) $row['module_code']] = [
+                'role' => (string) $row['module_role'],
+                'lokus_kode' => $row['lokus_kode'] !== null ? (string) $row['lokus_kode'] : null,
+            ];
+        }
+
+        return $roles;
+    }
 }

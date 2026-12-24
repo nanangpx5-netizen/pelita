@@ -14,6 +14,7 @@ require_once CLASSES_PATH . '/Admin.php';
 require_once CLASSES_PATH . '/PiketPst.php';
 require_once CLASSES_PATH . '/PermohonanLayanan.php';
 require_once CLASSES_PATH . '/SuratPermintaanData.php';
+require_once CLASSES_PATH . '/PotikManager.php';
 require_once INCLUDES_PATH . '/functions.php';
 require_once INCLUDES_PATH . '/auth.php';
 
@@ -65,6 +66,16 @@ usort($prioritasSla, fn($a, $b) => strcmp((string) $a['batas'], (string) $b['bat
 $jumlahMendekati = count(array_filter($prioritasSla, fn($x) => $x['sla']['state'] === 'mendekati'));
 $jumlahLewat = count(array_filter($prioritasSla, fn($x) => $x['sla']['state'] === 'lewat'));
 $prioritasTampil = array_slice($prioritasSla, 0, 8);
+
+// Ringkasan POTIK (hanya bila memiliki akses modul potik)
+$potikBanding = null;
+if (has_module_access('potik')) {
+    try {
+        $potikBanding = (new PotikManager())->getPerbandinganLokus((int) date('Y'));
+    } catch (Throwable $e) {
+        $potikBanding = null;
+    }
+}
 
 // Page title
 $pageTitle = 'Dashboard';
@@ -269,6 +280,48 @@ include __DIR__ . '/includes/header.php';
         <?php endif; ?>
     </div>
 </div>
+
+<?php if ($potikBanding !== null): ?>
+<!-- Ringkasan POTIK: UMJ vs ITSM -->
+<div class="mb-8 animate-slide-up" style="animation-delay: 0.18s;">
+    <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-building-columns text-bps-blue mr-2"></i>Pojok Statistik — UMJ vs ITSM (<?= (int) date('Y') ?>)</h2>
+        <span class="flex gap-3 text-sm font-semibold">
+            <a href="<?= base_url('potik/dashboard/') ?>" class="text-bps-blue hover:underline">Workspace POTIK &rarr;</a>
+            <a href="<?= base_url('admin/potik/') ?>" class="text-bps-blue hover:underline">Admin POTIK &rarr;</a>
+        </span>
+    </div>
+    <div class="grid md:grid-cols-2 gap-4 mb-4">
+        <?php foreach (['UMJ', 'ITSM'] as $kodePotik): $dPotik = $potikBanding['lokus'][$kodePotik]; ?>
+            <div class="glass-card rounded-2xl p-5 border-l-4 <?= $dPotik['zona'] === 'Hijau' ? 'border-green-500' : ($dPotik['zona'] === 'Kuning' ? 'border-yellow-500' : 'border-red-500') ?>">
+                <div class="flex items-start justify-between">
+                    <div><p class="text-xs font-bold uppercase text-slate-400"><?= htmlspecialchars($kodePotik, ENT_QUOTES, 'UTF-8') ?></p><h3 class="font-bold text-slate-800"><?= htmlspecialchars($dPotik['nama_lokus'], ENT_QUOTES, 'UTF-8') ?></h3></div>
+                    <div class="text-right"><p class="text-2xl font-black"><?= htmlspecialchars(number_format((float) $dPotik['skor_total'], 2, ',', '.'), ENT_QUOTES, 'UTF-8') ?></p><p class="text-xs text-slate-400">IPotik · Zona <?= htmlspecialchars($dPotik['zona'], ENT_QUOTES, 'UTF-8') ?></p></div>
+                </div>
+                <div class="grid grid-cols-4 gap-2 mt-3 text-center text-xs">
+                    <div class="bg-slate-50 rounded-lg p-2">Kunjungan<br><b><?= (int) $dPotik['kunjungan']['terverifikasi'] ?></b></div>
+                    <div class="bg-slate-50 rounded-lg p-2">Kegiatan<br><b><?= (int) $dPotik['kegiatan']['total'] ?></b></div>
+                    <div class="bg-slate-50 rounded-lg p-2">PSV<br><b><?= htmlspecialchars(number_format((float) $dPotik['kegiatan']['persen_psv'], 1, ',', '.'), ENT_QUOTES, 'UTF-8') ?>%</b></div>
+                    <div class="bg-slate-50 rounded-lg p-2">QC<br><b><?= htmlspecialchars(number_format((float) $dPotik['kegiatan']['persen_qc'], 1, ',', '.'), ENT_QUOTES, 'UTF-8') ?>%</b></div>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+    <div class="glass-card rounded-2xl p-5">
+        <h3 class="text-sm font-bold text-slate-700 mb-3">Skor 5 Dimensi IPotik</h3>
+        <div class="grid md:grid-cols-5 gap-4">
+            <?php foreach (PotikManager::DIMENSI as $dimensiPotik): ?>
+                <div class="text-xs">
+                    <p class="font-semibold text-slate-600 mb-1.5 h-8"><?= htmlspecialchars($dimensiPotik, ENT_QUOTES, 'UTF-8') ?></p>
+                    <?php foreach (['UMJ' => 'bg-bps-blue', 'ITSM' => 'bg-se-orange'] as $kodePotik => $warna): $skorDimensi = (float) ($potikBanding['dimensi'][$dimensiPotik][$kodePotik]['skor'] ?? 0); ?>
+                        <div class="flex items-center gap-1.5 mb-1"><span class="w-9 font-bold text-slate-400"><?= $kodePotik ?></span><div class="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden"><div class="h-2 <?= $warna ?> rounded-full" style="width:<?= min(100, $skorDimensi / 4 * 100) ?>%"></div></div><span class="font-semibold"><?= htmlspecialchars(number_format($skorDimensi, 2, ',', '.'), ENT_QUOTES, 'UTF-8') ?></span></div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <!-- Content Grid -->
 <div class="grid lg:grid-cols-2 gap-8 mb-8 animate-slide-up" style="animation-delay: 0.2s;">

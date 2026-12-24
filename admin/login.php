@@ -12,9 +12,9 @@ require_once INCLUDES_PATH . '/functions.php';
 require_once INCLUDES_PATH . '/auth.php';
 require_once INCLUDES_PATH . '/csrf.php';
 
-// Redirect if already logged in
+// Redirect if already logged in (pengguna POTIK-only diarahkan ke workspace POTIK)
 if (is_logged_in()) {
-    redirect('admin/');
+    redirect(is_potik_only_user() ? 'potik/dashboard/' : 'admin/');
 }
 
 $error = '';
@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $result = login($username, $password);
             
             if ($result['success']) {
-                redirect('admin/');
+                redirect(is_potik_only_user() ? 'potik/dashboard/' : 'admin/');
             } else {
                 $error = $result['message'];
             }

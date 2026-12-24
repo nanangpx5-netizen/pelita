@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS `admin` (
     `email` TEXT DEFAULT NULL,
     `last_login` DATETIME DEFAULT NULL,
     `is_active` INTEGER DEFAULT 1,
+    `tipe_akun` TEXT NOT NULL DEFAULT 'internal_bps',
+    `lokus_kode` TEXT DEFAULT NULL,
+    `instansi` TEXT DEFAULT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -568,6 +571,7 @@ CREATE TABLE IF NOT EXISTS `potik_checklist` (
     `lokasi_arsip` TEXT DEFAULT NULL,
     `tautan_bukti` TEXT DEFAULT NULL,
     `catatan` TEXT DEFAULT NULL,
+    `updated_by` INTEGER DEFAULT NULL,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (`lokus_kode`, `no_butir`),
     FOREIGN KEY (`lokus_kode`) REFERENCES `potik_lokus`(`kode_lokus`) ON DELETE CASCADE ON UPDATE CASCADE
@@ -590,6 +594,7 @@ CREATE TABLE IF NOT EXISTS `potik_kegiatan` (
     `status_qc` TEXT NOT NULL DEFAULT 'Belum QC',
     `tautan_bukti` TEXT DEFAULT NULL,
     `catatan` TEXT DEFAULT NULL,
+    `created_by` INTEGER DEFAULT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (`lokus_kode`) REFERENCES `potik_lokus`(`kode_lokus`) ON DELETE CASCADE ON UPDATE CASCADE
@@ -599,3 +604,57 @@ CREATE INDEX IF NOT EXISTS `idx_potik_kegiatan_lokus` ON `potik_kegiatan` (`loku
 CREATE INDEX IF NOT EXISTS `idx_potik_kegiatan_tanggal` ON `potik_kegiatan` (`tanggal_kegiatan`);
 CREATE INDEX IF NOT EXISTS `idx_potik_kegiatan_psv` ON `potik_kegiatan` (`status_psv`);
 CREATE INDEX IF NOT EXISTS `idx_potik_kegiatan_qc` ON `potik_kegiatan` (`status_qc`);
+
+-- ============================================
+-- RBAC Per-Module & Portal POTIK (P0)
+-- Padanan SQLite dari sql/2026-12-24_add_rbac_potik_portal.sql
+-- ============================================
+
+CREATE TABLE IF NOT EXISTS `user_module_roles` (
+    `id` INTEGER PRIMARY KEY AUTOINCREMENT,
+    `user_id` INTEGER NOT NULL,
+    `module_code` TEXT NOT NULL,
+    `module_role` TEXT NOT NULL,
+    `lokus_kode` TEXT DEFAULT NULL,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (`user_id`, `module_code`),
+    FOREIGN KEY (`user_id`) REFERENCES `admin`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS `idx_user_module_roles_user` ON `user_module_roles` (`user_id`);
+CREATE INDEX IF NOT EXISTS `idx_user_module_roles_module` ON `user_module_roles` (`module_code`);
+
+CREATE TABLE IF NOT EXISTS `potik_kunjungan` (
+    `id` INTEGER PRIMARY KEY AUTOINCREMENT,
+    `lokus_kode` TEXT NOT NULL,
+    `tanggal_kunjungan` TEXT NOT NULL,
+    `nama_pengunjung` TEXT NOT NULL,
+    `status_pengunjung` TEXT NOT NULL,
+    `prodi_instansi` TEXT DEFAULT NULL,
+    `no_hp` TEXT DEFAULT NULL,
+    `jenis_layanan` TEXT NOT NULL,
+    `topik` TEXT NOT NULL,
+    `agen_user_id` INTEGER DEFAULT NULL,
+    `status_verifikasi` TEXT NOT NULL DEFAULT 'Menunggu Verifikasi',
+    `verified_by` INTEGER DEFAULT NULL,
+    `catatan` TEXT DEFAULT NULL,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (`agen_user_id`) REFERENCES `admin`(`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+    FOREIGN KEY (`verified_by`) REFERENCES `admin`(`id`) ON DELETE SET NULL ON UPDATE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS `idx_potik_kunjungan_lokus` ON `potik_kunjungan` (`lokus_kode`);
+CREATE INDEX IF NOT EXISTS `idx_potik_kunjungan_tanggal` ON `potik_kunjungan` (`tanggal_kunjungan`);
+CREATE INDEX IF NOT EXISTS `idx_potik_kunjungan_status` ON `potik_kunjungan` (`status_verifikasi`);
+CREATE INDEX IF NOT EXISTS `idx_potik_kunjungan_agen` ON `potik_kunjungan` (`agen_user_id`);
+
+-- Seed super admin (idempotent)
+INSERT OR IGNORE INTO `user_module_roles` (`user_id`, `module_code`, `module_role`, `lokus_kode`) SELECT `id`, 'pst', 'admin', NULL FROM `admin` WHERE `username` = 'admin_pelita';
+INSERT OR IGNORE INTO `user_module_roles` (`user_id`, `module_code`, `module_role`, `lokus_kode`) SELECT `id`, 'humas', 'admin', NULL FROM `admin` WHERE `username` = 'admin_pelita';
+INSERT OR IGNORE INTO `user_module_roles` (`user_id`, `module_code`, `module_role`, `lokus_kode`) SELECT `id`, 'ppid', 'admin', NULL FROM `admin` WHERE `username` = 'admin_pelita';
+INSERT OR IGNORE INTO `user_module_roles` (`user_id`, `module_code`, `module_role`, `lokus_kode`) SELECT `id`, 'pekppp', 'admin', NULL FROM `admin` WHERE `username` = 'admin_pelita';
+INSERT OR IGNORE INTO `user_module_roles` (`user_id`, `module_code`, `module_role`, `lokus_kode`) SELECT `id`, 'mph', 'admin', NULL FROM `admin` WHERE `username` = 'admin_pelita';
+INSERT OR IGNORE INTO `user_module_roles` (`user_id`, `module_code`, `module_role`, `lokus_kode`) SELECT `id`, 'sync', 'admin', NULL FROM `admin` WHERE `username` = 'admin_pelita';
+INSERT OR IGNORE INTO `user_module_roles` (`user_id`, `module_code`, `module_role`, `lokus_kode`) SELECT `id`, 'users', 'admin', NULL FROM `admin` WHERE `username` = 'admin_pelita';
+INSERT OR IGNORE INTO `user_module_roles` (`user_id`, `module_code`, `module_role`, `lokus_kode`) SELECT `id`, 'potik', 'admin_potik', NULL FROM `admin` WHERE `username` = 'admin_pelita';

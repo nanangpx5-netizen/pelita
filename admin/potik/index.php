@@ -16,6 +16,8 @@ require_once INCLUDES_PATH . '/auth.php';
 require_once INCLUDES_PATH . '/csrf.php';
 
 require_login();
+$currentModule = 'potik';
+require_module_role('potik');
 
 $potik = new PotikManager();
 $piket = new PiketPst();
@@ -48,6 +50,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (int) ($_POST['id'] ?? 0);
 
     try {
+        // Validasi izin per aksi POTIK (server-side, sebelum mutasi apa pun).
+        if ($aksi === 'update_butir') {
+            $rowButir = Database::getInstance()->fetch("SELECT lokus_kode FROM potik_checklist WHERE id = :id", ['id' => $id]);
+            if ($rowButir === null) {
+                throw new InvalidArgumentException('Butir tidak ditemukan.');
+            }
+            $izin = ($_POST['status_bukti'] ?? '') === 'Lengkap'
+                ? can_potik('set_lengkap', (string) $rowButir['lokus_kode'])
+                : can_potik('update_butir', (string) $rowButir['lokus_kode']);
+            if (!$izin) {
+                throw new InvalidArgumentException('Peran Anda tidak diizinkan mengubah butir ini.');
+            }
+        } elseif ($aksi === 'update_lokus') {
+            if (!can_potik('update_lokus', (string) ($_POST['kode_lokus'] ?? ''))) {
+                throw new InvalidArgumentException('Hanya Admin POTIK yang dapat mengubah status MoU/PKS.');
+            }
+        } elseif ($aksi === 'simpan_kegiatan') {
+            $lokusPost = (string) ($_POST['lokus_kode'] ?? '');
+            if ($id > 0) {
+                $existing = $potik->getKegiatan($id);
+                if ($existing === null) {
+                    throw new InvalidArgumentException('Kegiatan tidak ditemukan.');
+                }
+                if (!can_potik('edit_kegiatan', (string) $existing['lokus_kode'])) {
+                    throw new InvalidArgumentException('Peran Anda tidak diizinkan mengedit kegiatan pada lokus ini.');
+                }
+                if ((string) ($_POST['status_psv'] ?? $existing['status_psv']) !== (string) $existing['status_psv'] && !can_potik('update_psv', (string) $existing['lokus_kode'])) {
+                    throw new InvalidArgumentException('Peran Anda tidak diizinkan mengubah status PSV.');
+                }
+                if ((string) ($_POST['status_qc'] ?? $existing['status_qc']) !== (string) $existing['status_qc'] && !can_potik('update_qc', (string) $existing['lokus_kode'])) {
+                    throw new InvalidArgumentException('Hanya Admin POTIK yang dapat mengubah status QC.');
+                }
+            } else {
+                if (!can_potik('create_kegiatan', $lokusPost)) {
+                    throw new InvalidArgumentException('Peran Anda tidak diizinkan mencatat kegiatan pada lokus ini.');
+                }
+                if ((string) ($_POST['status_qc'] ?? 'Belum QC') !== 'Belum QC' && !can_potik('update_qc', $lokusPost)) {
+                    throw new InvalidArgumentException('Hanya Admin POTIK yang dapat menetapkan status QC.');
+                }
+                if ((string) ($_POST['status_psv'] ?? 'Belum Entri') !== 'Belum Entri' && !can_potik('update_psv', $lokusPost)) {
+                    throw new InvalidArgumentException('Peran Anda tidak diizinkan menetapkan status PSV.');
+                }
+            }
+        } elseif ($aksi === 'hapus_kegiatan') {
+            $existing = $potik->getKegiatan($id);
+            if ($existing === null || !can_potik('delete_kegiatan', (string) $existing['lokus_kode'])) {
+                throw new InvalidArgumentException('Hanya Admin POTIK yang dapat menghapus kegiatan.');
+            }
+        }
+
         switch ($aksi) {
             case 'update_butir':
                 $potik->updateButir($id, [

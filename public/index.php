@@ -8,6 +8,13 @@ require_once CLASSES_PATH . '/PiketPst.php';
 require_once INCLUDES_PATH . '/functions.php';
 require_once INCLUDES_PATH . '/csrf.php';
 
+// Gateway PELITA: portal POTIK (/potik/) wajib dimasuki melalui beranda ini.
+// Setiap pemuatan beranda menandai sesi sebagai telah melewati gateway.
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+$_SESSION['pelita_gateway_passed'] = time();
+
 // Get statistics from database
 $bukuTamu = new BukuTamu();
 $kepuasan = new Kepuasan();
@@ -151,6 +158,14 @@ $piketHariIni = $piketPst->getPiketHariIni();
 </head>
 
 <body class="bg-gray-50 min-h-screen relative overflow-x-hidden text-slate-800 flex flex-col">
+
+    <?php if (($_GET['msg'] ?? '') === 'potik_gateway'): ?>
+        <div class="max-w-5xl w-full mx-auto mt-6 px-4">
+            <div class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-xl text-sm font-medium">
+                Silakan masuk ke Portal Pojok Statistik melalui kartu di bawah ini — Anda sekarang sudah melewati Beranda PELITA.
+            </div>
+        </div>
+    <?php endif; ?>
 
     <!-- SPLASH SCREEN -->
     <div id="splashScreen"
@@ -427,6 +442,26 @@ $piketHariIni = $piketPst->getPiketHariIni();
                         <span
                             class="inline-flex items-center text-sm font-bold text-purple-600 uppercase tracking-wide group-hover:translate-x-2 transition-transform">
                             Buka Halo PST <i class="fa-solid fa-up-right-from-square ml-2 text-xs"></i>
+                        </span>
+                    </div>
+                </a>
+
+                <!-- Kartu Portal Pojok Statistik -->
+                <a href="<?= base_url('potik/') ?>"
+                    class="glass-card rounded-[2.5rem] p-8 md:p-12 cursor-pointer group relative overflow-hidden animate-slide-up text-center md:text-left flex flex-col md:flex-row items-center md:items-start gap-6 border-b-4 border-b-bps-blue no-underline"
+                    style="animation-delay: 0.65s;">
+                    <div class="absolute inset-0 bg-gradient-to-br from-bps-blue/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
+                    <div class="w-20 h-20 rounded-2xl bg-gradient-to-br from-bps-blue to-bps-dark flex shrink-0 items-center justify-center shadow-lg shadow-bps-blue/30 group-hover:scale-110 transition-transform duration-500">
+                        <i class="fa-solid fa-building-columns text-3xl text-white"></i>
+                    </div>
+                    <div class="flex-grow z-10">
+                        <h3 class="text-2xl font-bold text-slate-800 mb-2 group-hover:text-bps-blue transition-colors">
+                            Portal Pojok Statistik</h3>
+                        <p class="text-slate-500 mb-6 text-sm leading-relaxed">
+                            UM Jember &amp; ITS Mandala — layanan, agen statistik, dan buku tamu mahasiswa Terintegrasi dengan PELITA.
+                        </p>
+                        <span class="inline-flex items-center text-sm font-bold text-bps-blue uppercase tracking-wide group-hover:translate-x-2 transition-transform">
+                            Masuk Portal POTIK <i class="fa-solid fa-arrow-right ml-2"></i>
                         </span>
                     </div>
                 </a>

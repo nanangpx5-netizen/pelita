@@ -10,8 +10,11 @@ require_once CLASSES_PATH . '/Database.php';
 require_once CLASSES_PATH . '/SyncManager.php';
 require_once INCLUDES_PATH . '/functions.php';
 require_once INCLUDES_PATH . '/auth.php';
+require_once INCLUDES_PATH . '/csrf.php';
 
 require_login();
+$currentModule = 'sync';
+require_module_role('sync');
 
 $manager = new SyncManager();
 $pending = $manager->getPendingCount();
@@ -44,7 +47,8 @@ include __DIR__ . '/../includes/header.php';
             <p class="text-gray-600">Status sync data lokal ke hosting cloud</p>
         </div>
         <form method="POST" action="<?= base_url('admin/sync/run.php') ?>">
-            <button type="submit"
+            <?= csrf_field() ?>
+            <button type="submit" <?= can_mutate_module('sync') ? '' : 'disabled title="Viewer bersifat read-only"' ?>
                 class="bg-bps-blue text-white px-6 py-3 rounded-xl hover:bg-bps-dark transition flex items-center gap-2 font-semibold shadow-lg">
                 <i class="fa-solid fa-rotate"></i> Sync Sekarang
             </button>

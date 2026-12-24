@@ -106,7 +106,7 @@ Configuration is handled in `config/app.php` and `config/database.php`.
 
 ### 9.2 Test Coverage
 
-- **Unit Tests**: 268/268 Passed (`php tests/run.php`, 0 FAIL)
+- **Unit Tests**: 330/330 Passed (`php tests/run.php`, 0 FAIL)
 - **Modules Verified**: Auth, CSRF, Database, GuestBook, Satisfaction Survey, PST P0 (Pegawai/Piket/Permohonan/SLA), PST P1 (Konsultasi/Lampiran/Surat Permintaan Data), PST P2 (Verifikasi/MPH/CSV export), Humas P3 (FAQ/Pengaduan/Kalender), PPID P4 (Permohonan UU KIP/Checklist Halo KIP/Ringkasan Lintas Unit), PEKPPP P5 (58 Item/Simulasi SAQ), POTIK P6 (2 Lokus/IPotik/QC TTD), Sub-role Tim Inti & Saran PIC
 
 ## 10. Security Verification
